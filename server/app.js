@@ -6,7 +6,15 @@ import cookieParser from 'cookie-parser'
 import { z } from 'zod'
 import { clientUser, premium, production, preview, env, hash, now, active, id } from './config.js'
 import { access, limit, checkOrigin, load, auth, admin } from './auth.js'
-import { seed, getCatalog, publicCatalog, save } from './catalog.js'
+import {
+  seed,
+  getCatalog,
+  publicCatalog,
+  save,
+  organize,
+  resources,
+  upgradeResources,
+} from './catalog.js'
 import { queue, deliver } from './mail.js'
 import { billing, sales, webhook } from './payments.js'
 import { coach } from './coach.js'
@@ -15,7 +23,8 @@ import { fail } from './store.js'
 export async function createApp(db, dev = false, provider = undefined) {
   await db.update('site', 'catalog', (c) => {
     if (!c) return seed
-    if (c.settings.portrait) return null
+    const upgraded = upgradeResources(c)
+    if (c.settings.portrait) return upgraded ? c : null
     const settings = { ...seed.settings, ...c.settings }
     if (settings.hero === '/img/portada.webp') settings.hero = seed.settings.hero
     if (settings.modeGym === '/img/1552249.webp') settings.modeGym = seed.settings.modeGym
@@ -83,7 +92,7 @@ export async function createApp(db, dev = false, provider = undefined) {
   coach(app, db)
   app.get('/api/state', async (req, res) =>
     res.json({
-      catalog: publicCatalog(await getCatalog(db)),
+      catalog: publicCatalog(await getCatalog(db), active(req.user)),
       user: clientUser(req.user, req.key),
       config: {
         preview,
@@ -106,6 +115,8 @@ export async function createApp(db, dev = false, provider = undefined) {
     res.json({
       instructions,
       ingredients,
+      advice: item.advice,
+      sessions: item.sessions,
       blocks: type === 'workouts' ? intervals(item) : undefined,
     })
   })
@@ -213,14 +224,18 @@ export async function createApp(db, dev = false, provider = undefined) {
       site: catalog,
     })
   })
+  app.put('/api/admin/order/:type', editor, async (req, res) => {
+    await db.update('site', 'catalog', (v) => organize(v, req.params.type, req.body))
+    res.json({ ok: true })
+  })
   app.put('/api/admin/content/:type', editor, async (req, res) => {
-    if (
-      !req.user.admin &&
-      !['recipes', 'workouts', 'programs', 'articles'].includes(req.params.type)
-    )
-      fail(403, 'Edición restringida.')
+    if (!req.user.admin && !resources.includes(req.params.type)) fail(403, 'Edición restringida.')
     if (req.params.type === 'workouts' && req.body.video) await validateStream(req.body.video)
-    const site = await db.update('site', 'catalog', (v) => save(v, req.params.type, req.body))
+    const site = await db.update('site', 'catalog', (v) => {
+      if (req.body.version !== undefined && req.body.version !== v.version)
+        fail(409, 'El catálogo cambió. Cierra la ficha y actualiza la lista antes de editar.')
+      return save(v, req.params.type, req.body)
+    })
     res.json(req.user.admin ? site : { ok: true })
   })
   app.post('/api/admin/users/:uid', admin, async (req, res) => {

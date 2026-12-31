@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useImperativeHandle } from 'react'
 import { Play, Pause, Check, RotateCcw, RefreshCw } from 'lucide-react'
 import { api, useApp, Button, Field, two } from './ui'
 export function Routine({ item, detail, saved, requestId, complete, ref }) {
-  const { setUser, notify } = useApp()
+  const { setUser, notify, user } = useApp()
   const blocks = detail.blocks
   const initial = {
     index: 0,
@@ -23,6 +23,7 @@ export function Routine({ item, detail, saved, requestId, complete, ref }) {
     mounted = useRef(true)
   const remaining = useRef(s.remaining)
   function persist(draft) {
+    if (!user?.active) return
     queue.current = queue.current
       .catch(() => {})
       .then(() => api('routine/' + item.id, { draft }, 'PUT'))
@@ -73,7 +74,8 @@ export function Routine({ item, detail, saved, requestId, complete, ref }) {
     ]
     if (nextIndex >= blocks.length) {
       save({ ...s, remaining: 0, logs })
-      complete()
+      if (user?.active) complete()
+      else notify('¡Hoy cumpliste! Sesión terminada.')
       return
     }
     if (!nextBlock && block.rest) {
@@ -188,7 +190,11 @@ export function Routine({ item, detail, saved, requestId, complete, ref }) {
           value={s.logs.length}
         />
         {finished ? (
-          <Button onClick={complete}>Guardar sesión</Button>
+          user?.active ? (
+            <Button onClick={complete}>Guardar sesión</Button>
+          ) : (
+            <Button to="/entrenamientos">Ver más entrenamientos</Button>
+          )
         ) : s.rest ? (
           <Button onClick={advance}>Omitir descanso</Button>
         ) : (
@@ -234,7 +240,10 @@ export function Routine({ item, detail, saved, requestId, complete, ref }) {
             </Button>
           </>
         )}
-        <small>{s.logs.length} series registradas · Guardado automático</small>
+        <small>
+          {s.logs.length} series registradas ·{' '}
+          {user?.active ? 'Guardado automático' : 'Sin guardar en tu cuenta'}
+        </small>
       </div>
     </section>
   )

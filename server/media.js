@@ -3,7 +3,7 @@ import express from 'express'
 import sharp from 'sharp'
 import { env, base, premium, token, clientUser, now, day, session } from './config.js'
 import { auth, admin, limit } from './auth.js'
-import { getCatalog } from './catalog.js'
+import { getCatalog, resources } from './catalog.js'
 import { fail } from './store.js'
 import { queue, deliver } from './mail.js'
 
@@ -113,11 +113,15 @@ export function media(app, db) {
     res.type('webp').send(Buffer.from(req.user.avatar, 'base64'))
   })
   app.get('/api/images/:key', async (req, res) => {
+    if (!req.user?.admin && !req.user?.editor) {
+      const c = await getCatalog(db)
+      const visible =
+        Object.values(c.settings).includes(req.path) ||
+        resources.some((type) => c[type].some((r) => r.published && r.image === req.path))
+      if (!visible) fail(404, 'Imagen no encontrada.')
+    }
     const img = await db.read('images', req.params.key)
     if (!img) fail(404, 'Imagen no encontrada.')
-    res
-      .set('Cache-Control', 'public,max-age=86400')
-      .type('webp')
-      .send(Buffer.from(img.data, 'base64'))
+    res.set('Cache-Control', 'private,no-store').type('webp').send(Buffer.from(img.data, 'base64'))
   })
 }

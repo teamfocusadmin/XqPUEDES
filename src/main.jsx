@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Menu, X, UserRound, Sparkles, ArrowUpRight, ChevronUp } from 'lucide-react'
 import { api, AppContext, useApp, Link, Modal, Logo, Spinner, types, Empty } from './ui'
 import { Home, Explore, Detail } from './catalog'
-import { Auth, Account, Memberships } from './members'
+import { Auth, Account, Memberships, AdminAccess } from './members'
 import { Progress, Chat, Session } from './personal'
 import { flushSync } from 'react-dom'
 import { Assistant, reduced, scrollBehavior } from './motion'
@@ -132,7 +132,7 @@ function Page() {
   if (section === 'progreso') return <Progress />
   if (section === 'chat') return <Chat />
   if (section === 'sesion') return <Session id={id} />
-  if (section === 'admin' && (user?.admin || user?.editor)) return <Admin />
+  if (section === 'admin') return user?.admin || user?.editor ? <Admin /> : <AdminAccess />
   if (section === 'privacidad')
     return (
       <article className="wrap page prose">
@@ -197,7 +197,25 @@ function App() {
     set(s)
     return s
   }
-  const setUser = (user) => set((s) => ({ ...s, user }))
+  const setUser = (user) => {
+    set((s) => {
+      if (!user?.active && s.user?.active) {
+        const programs = s.catalog.programs.map((p) =>
+          p.premium ? { ...p, sessions: undefined } : p,
+        )
+        return { ...s, user, catalog: { ...s.catalog, programs } }
+      }
+      return { ...s, user }
+    })
+    if (user?.active && !state.user?.active)
+      api('state')
+        .then(({ catalog, user: current }) => {
+          if (current?.active && current.email === user.email) {
+            set((s) => (s.user?.active && s.user.email === user.email ? { ...s, catalog } : s))
+          }
+        })
+        .catch(() => {})
+  }
   function go(url, replace = false) {
     const navigate = () => {
       open(null)

@@ -1,8 +1,11 @@
+import { Resources, Publication } from './resources'
+import './admin.css'
 import { Reports, Refund } from './reports'
 import React, { useEffect, useState } from 'react'
 import { Plus, Pencil, Upload, Search } from 'lucide-react'
 import {
   api,
+  types,
   useApp,
   Title,
   Button,
@@ -35,6 +38,7 @@ const actions = {
   member: 'Retirada de edición',
   refund: 'Solicitud de devolución',
   content: 'Edición de contenido',
+  order: 'Orden y destacados',
   image: 'Carga de imagen',
   video: 'Carga de vídeo',
   disable: 'Suspensión de cuenta',
@@ -262,7 +266,7 @@ function Editor({ type, item, site, done }) {
   function save(e) {
     e.preventDefault()
     run(async () => {
-      const data = { ...draft }
+      const data = { ...draft, version: site.version }
       if (type === 'recipes')
         data.tags = data.tags
           .split(',')
@@ -288,24 +292,46 @@ function Editor({ type, item, site, done }) {
   return (
     <form className="stack" onSubmit={save}>
       <h2>{menu[type]}</h2>
+      {types[type] && <Publication type={type} draft={draft} set={set} site={site} />}
       {Object.keys(item).map((k) => {
+        if (types[type] && ['premium', 'published', 'featured'].includes(k)) return null
         if (k === 'sessions')
           return (
             <div key={k} className="stack">
               <b>Sesiones de la semana</b>
               {draft.sessions.map((id, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() =>
-                    update(
-                      k,
-                      draft.sessions.filter((_, j) => i !== j),
-                    )
-                  }
-                >
-                  {i + 1}. {site.workouts.find((w) => w.id === id)?.title} ×
-                </button>
+                <div key={i} className="session-line">
+                  <span>
+                    {i + 1}. {site.workouts.find((w) => w.id === id)?.title}
+                  </span>
+                  {[-1, 1].map((step) => (
+                    <button
+                      key={step}
+                      type="button"
+                      disabled={!draft.sessions[i + step]}
+                      aria-label={(step === -1 ? 'Subir' : 'Bajar') + ' sesión ' + (i + 1)}
+                      onClick={() => {
+                        const sessions = draft.sessions.slice()
+                        sessions.splice(i + step, 0, ...sessions.splice(i, 1))
+                        update(k, sessions)
+                      }}
+                    >
+                      {step === -1 ? '↑' : '↓'}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    aria-label={'Quitar sesión ' + (i + 1)}
+                    onClick={() =>
+                      update(
+                        k,
+                        draft.sessions.filter((_, j) => j !== i),
+                      )
+                    }
+                  >
+                    ×
+                  </button>
+                </div>
               ))}
               <select
                 value=""
@@ -477,10 +503,10 @@ export default function Admin() {
   useEffect(() => {
     run(reload)
   }, [])
-  async function done() {
+  async function done(message = 'Cambios guardados') {
     await Promise.all([reload(), refresh()])
     edit(null)
-    notify('Cambios guardados')
+    notify(message)
   }
   if (error)
     return (
@@ -522,7 +548,12 @@ export default function Admin() {
         title="Administración"
         label={user.demo ? 'Demostración · Datos ficticios' : 'Panel privado'}
       />
-      {user.admin && (
+      {config.temporary && (
+        <small className="demo-notice">
+          Demo temporal · Los cambios se pierden al reiniciar el servidor.
+        </small>
+      )}
+      {user.admin && type === 'reports' && (
         <div className="grid metrics">
           {[
             [users.length, 'Usuarios'],
@@ -537,6 +568,7 @@ export default function Admin() {
         </div>
       )}
       <Chips
+        label="Secciones de administración"
         options={Object.values(tabs)}
         value={menu[type]}
         set={(v) => {
@@ -545,7 +577,17 @@ export default function Admin() {
           filter('Todos')
         }}
       />
-      {type === 'reports' ? (
+      {types[type] ? (
+        <Resources
+          key={type}
+          type={type}
+          title={menu[type]}
+          site={site}
+          edit={edit}
+          create={() => edit(empty[type])}
+          done={done}
+        />
+      ) : type === 'reports' ? (
         <Reports data={data} />
       ) : type === 'audit' ? (
         <div className="block">

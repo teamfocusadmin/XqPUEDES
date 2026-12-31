@@ -2144,3 +2144,18 @@ progress {
   padding: 14px;
   background: var(--fog, #f4f4f5);
 }
+
+.featured-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  left: 15px;
+  bottom: 15px;
+  padding: 6px 11px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 30px;
+  color: white;
+  background: #18181bcc;
+}

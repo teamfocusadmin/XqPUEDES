@@ -38,6 +38,12 @@ import {
 } from './ui'
 function ProgramProgress({ program: p, user }) {
   const start = user.enrollments?.find((e) => e.id === p.id)?.since || 0
+  if (!p.sessions)
+    return (
+      <Link className="listrow" to={'/programas/' + p.id}>
+        {p.title} · Ver programa
+      </Link>
+    )
   const total = p.sessions.length * p.weeks
   const log = user.work.filter((w) => w.at >= start)
   const count = p.sessions.reduce((sum, id, i) => {
@@ -381,9 +387,10 @@ export function Session({ id }) {
   const draft = user?.drafts?.find((d) => d.workout === id)
   const ticket = useRef(draft?.requestId || crypto.randomUUID())
   const routine = useRef(null)
+  const access = w && (!w.premium || user?.active)
   useEffect(() => {
-    if (w && user?.active) run(async () => set(await api('content/workouts/' + id)))
-  }, [id, user?.active])
+    if (access) run(async () => set(await api('content/workouts/' + id)))
+  }, [id, access])
   if (!w)
     return (
       <Empty to="/entrenamientos" text="Ver entrenamientos">
@@ -418,71 +425,87 @@ export function Session({ id }) {
         <ChevronLeft />
         Volver a la ficha
       </Link>
-      <Gate premium>
-        {error && !modal && <p role="alert">{error}</p>}
-        {detail && (
-          <>
-            <Title
-              label={w.place + ' · ' + w.minutes + ' min'}
-              title={w.title}
-              copy={w.equipment}
-            />
-            {w.hasVideo && <Video item={w} />}
-            <Routine
-              key={id}
-              ref={routine}
-              item={w}
-              detail={detail}
-              saved={draft}
-              requestId={ticket.current}
-              complete={() => show(true)}
-            />
-            <div className="prose block">
-              <h2>Tu sesión</h2>
-              {detail.instructions.split('\n').map((s, i) => (
-                <p className="step" key={i}>
-                  <span className="mono">{two(i + 1)}</span>
-                  {s}
+      {!access ? (
+        <Gate premium />
+      ) : (
+        <>
+          {error && !modal && <p role="alert">{error}</p>}
+          {detail && (
+            <>
+              <Title
+                label={w.place + ' · ' + w.minutes + ' min'}
+                title={w.title}
+                copy={w.equipment}
+              />
+              {w.hasVideo &&
+                (user?.active ? (
+                  <Video item={w} />
+                ) : (
+                  <p className="info">
+                    El vídeo completo es exclusivo para miembros. Puedes seguir la rutina guiada
+                    aquí.
+                  </p>
+                ))}
+              <Routine
+                key={id}
+                ref={routine}
+                item={w}
+                detail={detail}
+                saved={draft}
+                requestId={ticket.current}
+                complete={() => show(true)}
+              />
+              <div className="prose block">
+                <h2>Tu sesión</h2>
+                {detail.instructions.split('\n').map((s, i) => (
+                  <p className="step" key={i}>
+                    <span className="mono">{two(i + 1)}</span>
+                    {s}
+                  </p>
+                ))}
+                <p className="info">
+                  <Info />
+                  {detail.advice}
                 </p>
-              ))}
-              <p className="info">
-                <Info />
-                {w.advice}
-              </p>
-              <Button
-                onClick={() => {
-                  routine.current?.pause()
-                  show(true)
-                }}
-              >
-                <Check />
-                Registrar entrenamiento
-              </Button>
-            </div>
-            {modal && (
-              <Modal close={() => show(false)}>
-                <form className="stack" onSubmit={finish}>
-                  <h2>Hoy cumpliste.</h2>
-                  <p>Confirma cuánto tiempo entrenaste para guardarlo en tu progreso.</p>
-                  <Field
-                    label="Minutos entrenados"
-                    name="minutes"
-                    type="number"
-                    required
-                    min={1}
-                    max={w.minutes}
-                    defaultValue={w.minutes}
-                  />
-                  {error && <p role="alert">{error}</p>}
-                  <Button className="coral" disabled={busy}>
-                    Guardar en Mi progreso
+                {user?.active ? (
+                  <Button
+                    onClick={() => {
+                      routine.current?.pause()
+                      show(true)
+                    }}
+                  >
+                    <Check />
+                    Registrar entrenamiento
                   </Button>
-                </form>
-              </Modal>
-            )}
-          </>
-        )}
-      </Gate>
+                ) : (
+                  <Button to="/membresias">Ver membresías para guardar el progreso</Button>
+                )}
+              </div>
+              {modal && (
+                <Modal close={() => show(false)}>
+                  <form className="stack" onSubmit={finish}>
+                    <h2>Hoy cumpliste.</h2>
+                    <p>Confirma cuánto tiempo entrenaste para guardarlo en tu progreso.</p>
+                    <Field
+                      label="Minutos entrenados"
+                      name="minutes"
+                      type="number"
+                      required
+                      min={1}
+                      max={w.minutes}
+                      defaultValue={w.minutes}
+                    />
+                    {error && <p role="alert">{error}</p>}
+                    <Button className="coral" disabled={busy}>
+                      Guardar en Mi progreso
+                    </Button>
+                  </form>
+                </Modal>
+              )}
+            </>
+          )}
+        </>
+      )}
     </div>
   )
 }

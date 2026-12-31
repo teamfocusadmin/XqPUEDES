@@ -4,6 +4,14 @@
 
 El proyecto de Atlas **XqPUEDES** está en la organización de Allyson, con el clúster gratuito **XqPUEDES** en AWS Virginia. La base `xqpuedes` separa las colecciones de demostración con el prefijo `preview_`. El catálogo, 26 cuentas y 30 pagos ficticios están cargados. Render utiliza Node 24 y el comando de inicio `npm start`.
 
+### [Panel V2](https://xqpuedes-v2.onrender.com/admin) · Rama `frontend-v2`
+
+Entra con `PREVIEW_ADMIN_EMAIL` y `PREVIEW_ADMIN_PASSWORD` del archivo privado de la V2. Usa el código temporal del autenticador configurado con `PREVIEW_TOTP_SECRET`. Si ya estás en la cuenta de socia, pulsa **Cambiar de cuenta**. La demo V2 usa memoria temporal y se reinicia con el servidor.
+
+- En **Entrenamientos, Programas, Recetas y Artículos**, selecciona la ficha para editarla. **Borrador** la oculta. **Solo miembros** permite consultar la ficha y reserva los detalles. **Público** abre el contenido, incluido el temporizador de las rutinas. Los vídeos completos y el guardado de progreso requieren membresía. Cada sesión de un programa conserva su propio acceso.
+- La estrella destaca o retira un recurso de los destacados. Las flechas reordenan dentro de cada grupo con los filtros desactivados. Las tres primeras posiciones destacadas de Programas se muestran en Inicio. Si no hay ninguna, se oculta esa sección. Las flechas dentro de una ficha de programa modifican el orden de sus sesiones semanales.
+- La estrella y las flechas de la lista guardan al instante. Para editar una ficha pulsa **Guardar cambios**. Si otro editor ha cambiado el catálogo, usa **Actualizar** antes de repetir el cambio.
+
 ### Entorno de prueba alojado
 
 [Web en Render](https://xqpuedes-allyson.onrender.com) · [Mi cuenta](https://xqpuedes-allyson.onrender.com/cuenta) · [Administración](https://xqpuedes-allyson.onrender.com/admin)

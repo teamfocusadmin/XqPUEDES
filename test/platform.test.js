@@ -390,6 +390,53 @@ test('Segundo paso, permisos editoriales, evolución privada y retirada del cons
     (await request(editor, 'admin/content/articles', seed.articles[0], 'PUT')).status,
     200,
   )
+  const order = 'admin/order/recipes'
+  const first = limited.site.recipes[0]
+  const second = limited.site.recipes[1]
+  const move = { resource: second.id, version: limited.site.version, change: 'up' }
+  assert.equal((await request(user, order, move, 'PUT')).status, 403)
+  assert.equal((await request(editor, order, move, 'PUT')).status, 409)
+  const latest = async () => (await (await request(editor, 'admin')).json()).site
+  const publicState = async () => (await (await request(null, 'state')).json()).catalog
+  const organize = async (resource, change) =>
+    request(
+      editor,
+      order,
+      {
+        resource,
+        version: (await latest()).version,
+        change,
+      },
+      'PUT',
+    )
+  assert.equal((await organize(second.id, 'up')).status, 200)
+  assert.equal((await publicState()).recipes[0].id, second.id)
+  assert.equal((await organize(first.id, 'feature')).status, 200)
+  assert.equal((await publicState()).recipes[0].id, first.id)
+  assert.equal((await organize(first.id, 'down')).status, 400)
+  assert.equal((await request(null, 'content/recipes/' + second.id)).status, 403)
+  const publish = (fields) =>
+    request(editor, 'admin/content/recipes', { ...second, ...fields }, 'PUT')
+  assert.equal((await publish({ premium: false })).status, 200)
+  assert.ok((await (await request(null, 'content/recipes/' + second.id)).json()).ingredients)
+  assert.equal((await publish({ published: false, featured: true })).status, 200)
+  assert.ok(!(await publicState()).recipes.some((r) => r.id === second.id))
+  assert.equal((await request(null, 'content/recipes/' + second.id)).status, 404)
+  assert.equal((await publicState()).programs[0].sessions, undefined)
+  assert.equal((await publicState()).workouts[0].advice, undefined)
+  assert.equal(
+    (
+      await request(
+        editor,
+        'admin/content/workouts',
+        { ...seed.workouts[0], premium: false },
+        'PUT',
+      )
+    ).status,
+    200,
+  )
+  assert.ok((await (await request(null, 'content/workouts/base')).json()).blocks.length)
+  assert.equal((await request(null, 'play/base')).status, 401)
   const profile = {
     level: 'Principiante',
     place: 'Casa',

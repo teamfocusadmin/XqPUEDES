@@ -1,6 +1,7 @@
 import { RevealGrid, scrollBehavior } from './motion'
 import React, { useState, useEffect } from 'react'
 import {
+  Star,
   ArrowRight,
   ArrowUpRight,
   ArrowDown,
@@ -77,7 +78,13 @@ function Hero() {
   ]
   const [, title, subtitle] = slides[idx]
   useEffect(() => {
-    if (film !== null || paused || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (
+      film !== null ||
+      paused ||
+      document.hidden ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return
     const timer = setTimeout(() => slide((current) => (current + 1) % slides.length), 4000)
     return () => clearTimeout(timer)
   }, [idx, film, paused])
@@ -227,6 +234,7 @@ function FAQ({ title, children }) {
 }
 export function Home() {
   const { catalog: c, user } = useApp()
+  const featured = c.programs.filter((p) => p.featured).slice(0, 3)
   return (
     <>
       <Hero />
@@ -266,7 +274,7 @@ export function Home() {
           </h2>
           <p>{c.settings.encouragement}</p>
         </section>
-        {!!c.programs.length && (
+        {!!featured.length && (
           <section>
             <div className="section-heading">
               <h2>Programas destacados</h2>
@@ -274,7 +282,7 @@ export function Home() {
                 Ver todos <ArrowUpRight size={19} />
               </Link>
             </div>
-            <Grid items={c.programs.slice(0, 3)} type="programs" />
+            <Grid items={featured} type="programs" />
           </section>
         )}
         <section className="split-banner">
@@ -326,6 +334,11 @@ export function Grid({ items, type }) {
           <div className="card-img">
             <img src={item.image} className="cover" loading="lazy" alt="" />
             <span className="badge">{item.place || item.category}</span>
+            {item.featured && (
+              <span className="featured-mark">
+                <Star size={13} fill="currentColor" /> Destacado
+              </span>
+            )}
             {item.premium && !user?.active && (
               <span className="lock" title="Para miembros">
                 <LockKeyhole size={15} />
@@ -340,7 +353,7 @@ export function Grid({ items, type }) {
             {item.weeks ? (
               <>
                 <CalendarDays />
-                {item.weeks} semanas <b /> {item.sessions.length} sesiones por semana
+                {item.weeks} semanas <b /> {item.sessionCount} sesiones por semana
               </>
             ) : item.minutes ? (
               <>
@@ -486,7 +499,8 @@ export function Detail({ type, id }) {
       </div>
     )
   const joined = user?.programs.includes(id)
-  const sessions = item.sessions?.map((s) => c.workouts.find((w) => w.id === s)).filter(Boolean)
+  const sessions =
+    access && detail?.sessions?.map((s) => c.workouts.find((w) => w.id === s)).filter(Boolean)
   return (
     <div className="wrap page">
       <Link className="inline back" to={lists[type]}>
@@ -583,7 +597,12 @@ export function Detail({ type, id }) {
                   Comenzar entrenamiento
                 </Button>
               )}
-              {sessions && (
+              {sessions && !user?.active && (
+                <Button to="/membresias" className="line">
+                  Ver membresías para guardar el progreso
+                </Button>
+              )}
+              {sessions && user?.active && (
                 <Button
                   disabled={busy}
                   onClick={() =>
@@ -628,7 +647,7 @@ export function Detail({ type, id }) {
                 : 'Cómo empezar'}
           </h2>
           <p>{detail.instructions}</p>
-          {item.advice && <p className="info">{item.advice}</p>}
+          {detail.advice && <p className="info">{detail.advice}</p>}
         </div>
       )}
       {sessions && (
@@ -642,6 +661,7 @@ export function Detail({ type, id }) {
                 {w.title}
                 <small>
                   {w.minutes} min · {w.place}
+                  {w.premium && !user?.active && ' · Solo miembros'}
                 </small>
               </div>
               <ChevronRight />

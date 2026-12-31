@@ -37,7 +37,43 @@ const titles = {
   reset: 'Crea una contraseña',
   resend: 'Verifica tu correo',
 }
-export function Auth({ mode = 'login', value, after, close }) {
+export function AdminAccess() {
+  const { user, catalog, setUser } = useApp()
+  const { busy, run, error } = useTask()
+  return (
+    <div className="wrap page sign-page">
+      <div className="sign-image">
+        <img className="cover" src={catalog.settings.accountImage} alt="Allyson Ariza" />
+        <h2>Administración</h2>
+      </div>
+      {user ? (
+        <div className="auth stack">
+          <LockKeyhole />
+          <h2>Acceso restringido</h2>
+          <p>La cuenta {user.email} no tiene permisos de administración o edición.</p>
+          <Button
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await api('logout', {})
+                setUser(null)
+              })
+            }
+          >
+            Cambiar de cuenta
+          </Button>
+          <Button className="line" to="/cuenta">
+            Mi cuenta
+          </Button>
+          {error && <p role="alert">{error}</p>}
+        </div>
+      ) : (
+        <Auth admin />
+      )}
+    </div>
+  )
+}
+export function Auth({ mode = 'login', value, after, close, admin = false }) {
   const { setUser, notify, go, config } = useApp()
   const [otp, ask] = useState(false)
   const [step, change] = useState(config.preview ? 'login' : mode),
@@ -76,7 +112,7 @@ export function Auth({ mode = 'login', value, after, close }) {
           if (after) after(u)
           const target = sessionStorage.getItem('xqpReturn')
           sessionStorage.removeItem('xqpReturn')
-          if (!after && target === '/membresias') go(target)
+          if (!admin && !after && target === '/membresias') go(target)
         } catch (e) {
           setReplace(e.status === 409)
           retry(e.status === 403)
@@ -104,12 +140,22 @@ export function Auth({ mode = 'login', value, after, close }) {
   return (
     <form key={step} className="auth stack" onSubmit={submit}>
       <Logo />
-      <h2>{titles[step]}</h2>
+      <h2>{otp ? 'Verifica tu acceso' : titles[step]}</h2>
+      {admin && step === 'login' && !otp && (
+        <p>
+          Usa tu cuenta de administración o edición.{' '}
+          {config.preview
+            ? 'Ten a mano tu aplicación de autenticación.'
+            : 'Recibirás un código por correo.'}
+        </p>
+      )}
       {step === 'login' && otp && (
         <>
           <Field
             label="Código de seguridad"
             name="otp"
+            autoFocus
+            maxLength={6}
             required
             inputMode="numeric"
             pattern="[0-9]{6}"
@@ -164,7 +210,7 @@ export function Auth({ mode = 'login', value, after, close }) {
           required
         />
       )}
-      {!config.preview && step === 'login' && (
+      {!config.preview && !otp && step === 'login' && (
         <button className="text-link" type="button" onClick={() => show('forgot')}>
           Olvidé mi contraseña
         </button>
@@ -189,14 +235,16 @@ export function Auth({ mode = 'login', value, after, close }) {
           ? 'Procesando…'
           : replace
             ? 'Cerrar las demás sesiones y entrar'
-            : {
-                login: 'Entrar',
-                register: 'Crear cuenta',
-                forgot: 'Enviar enlace',
-                reset: 'Guardar contraseña',
-                verification: 'Verificar correo',
-                resend: 'Reenviar correo',
-              }[step]}
+            : otp
+              ? 'Verificar y entrar'
+              : {
+                  login: 'Entrar',
+                  register: 'Crear cuenta',
+                  forgot: 'Enviar enlace',
+                  reset: 'Guardar contraseña',
+                  verification: 'Verificar correo',
+                  resend: 'Reenviar correo',
+                }[step]}
       </Button>
       {config.preview ? (
         <small>
@@ -205,9 +253,12 @@ export function Auth({ mode = 'login', value, after, close }) {
             : 'Acceso de prueba por invitación. Utiliza únicamente datos ficticios.'}
         </small>
       ) : step === 'login' ? (
-        <button type="button" onClick={() => show('register')}>
-          ¿Es tu primera vez? <b>Crea tu cuenta</b>
-        </button>
+        !admin &&
+        !otp && (
+          <button type="button" onClick={() => show('register')}>
+            ¿Es tu primera vez? <b>Crea tu cuenta</b>
+          </button>
+        )
       ) : (
         <button type="button" onClick={() => show('login')}>
           Volver al inicio de sesión

@@ -10,6 +10,7 @@ const basics = {
   description: text,
   published: z.boolean(),
   premium: z.boolean(),
+  featured: z.boolean().default(false),
   instructions: text,
 }
 export const schemas = {
@@ -473,12 +474,13 @@ const recipes = [
   premium: i !== 0,
 }))
 export const seed = {
-  workouts,
-  programs,
-  recipes,
+  workouts: workouts.map((w) => ({ ...w, featured: false })),
+  programs: programs.map((p, i) => ({ ...p, featured: i < 3 })),
+  recipes: recipes.map((r) => ({ ...r, featured: false })),
   articles: [
     {
       id: 'agua',
+      featured: false,
       title: 'Hidratación y entrenamiento',
       image: img(1458671),
       category: 'Hidratación',
@@ -490,6 +492,7 @@ export const seed = {
     },
     {
       id: 'plato',
+      featured: false,
       title: 'Un plato con variedad',
       image: img(1640777),
       category: 'Alimentación',
@@ -547,15 +550,65 @@ export const seed = {
     trainer: 'Allyson Ariza',
   },
 }
+export const resources = ['workouts', 'programs', 'recipes', 'articles']
+function group(row) {
+  return !row.published ? 2 : row.featured ? 0 : 1
+}
+function arrange(rows) {
+  rows.sort((a, b) => group(a) - group(b))
+}
+export function upgradeResources(c) {
+  let changed = false
+  const legacy = !c.programs.some((p) => 'featured' in p)
+  for (const type of resources) {
+    if (!c[type].some((row) => row.featured === undefined)) continue
+    arrange(c[type])
+    c[type].forEach((row, index) => {
+      row.featured ??= legacy && type === 'programs' && row.published && index < 3
+    })
+    changed = true
+  }
+  return changed
+}
+export function organize(c, type, input) {
+  if (!resources.includes(type)) fail(404, 'Sección desconocida.')
+  const { resource, version, change } = z
+    .object({
+      resource: id,
+      version: z.int().positive(),
+      change: z.enum(['up', 'down', 'feature', 'unfeature']),
+    })
+    .parse(input)
+  if (version !== c.version) fail(409, 'El catálogo cambió. Actualiza la lista para continuar.')
+  const rows = c[type]
+  const i = rows.findIndex((r) => r.id === resource)
+  const row = rows[i]
+  if (!row?.published) fail(400, 'Publica el recurso antes de organizarlo.')
+  if (change === 'up' || change === 'down') {
+    const j = i + (change === 'up' ? -1 : 1)
+    if (!rows[j] || group(row) !== group(rows[j]))
+      fail(400, 'Solo puedes mover dentro del mismo grupo.')
+    rows[i] = rows[j]
+    rows[j] = row
+  } else {
+    row.featured = change === 'feature'
+    arrange(rows)
+  }
+  return c
+}
 export const getCatalog = (db) => db.read('site', 'catalog')
-export function publicCatalog(c) {
+export function publicCatalog(c, member = false) {
   const out = { settings: c.settings }
   for (const type of ['workouts', 'recipes', 'programs', 'articles', 'plans']) {
     out[type] = c[type]
       .filter((row) => row.published)
-      .map(({ video, blocks, instructions, ingredients, ...row }) => ({
+      .map(({ video, blocks, instructions, ingredients, advice, sessions, ...row }) => ({
         ...row,
         ...(!row.premium && { instructions, ingredients }),
+        ...(sessions && {
+          sessionCount: sessions.length,
+          ...((member || !row.premium) && { sessions }),
+        }),
         ...(type === 'workouts' && { hasVideo: !!video }),
       }))
   }
@@ -583,6 +636,10 @@ export function save(c, type, body) {
       fail(400, 'Ese código ya existe.')
     if (index < 0) rows.unshift(item)
     else rows[index] = item
+    if (resources.includes(type)) {
+      if (!item.published) item.featured = false
+      arrange(rows)
+    }
   }
   for (const p of c.programs.filter((p) => p.published)) {
     if (
