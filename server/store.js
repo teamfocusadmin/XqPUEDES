@@ -50,7 +50,11 @@ export async function openStore(uri = process.env.MONGODB_URI, localFile = 'data
     close = () => client.close()
     health = () => db.command({ ping: 1 })
   } else {
-    if (process.env.NODE_ENV === 'production' || process.env.RENDER)
+    const disposable =
+      process.env.PREVIEW_MODE === 'true' &&
+      process.env.PREVIEW_STORAGE === 'memory' &&
+      localFile === ':memory:'
+    if (!disposable && (process.env.NODE_ENV === 'production' || process.env.RENDER))
       throw Error('Falta MONGODB_URI')
     const { DatabaseSync } = await import('node:sqlite')
     mkdirSync('data', { recursive: true, mode: 0o700 })

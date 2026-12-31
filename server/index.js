@@ -28,7 +28,12 @@ if (preview && process.env.RENDER && process.env.REPORT_EGRESS === 'true') {
     console.warn('Revisa Connect → Outbound en Render.')
   }
 }
-const db = demo ? await openStore('', 'data/demo.sqlite') : await openStore()
+const temporary = preview && process.env.PREVIEW_STORAGE === 'memory'
+const db = temporary
+  ? await openStore('', ':memory:')
+  : demo
+    ? await openStore('', 'data/demo.sqlite')
+    : await openStore()
 const app = await createApp(db, process.argv.includes('--dev'))
 if (preview) {
   const { preparePreview } = await import('./preview.js')

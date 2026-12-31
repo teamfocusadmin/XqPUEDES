@@ -87,6 +87,7 @@ export async function createApp(db, dev = false, provider = undefined) {
       user: clientUser(req.user, req.key),
       config: {
         preview,
+        temporary: preview && env.PREVIEW_STORAGE === 'memory',
         sales,
         ai: !!env.OPENAI_API_KEY,
         stream: streamReady(),

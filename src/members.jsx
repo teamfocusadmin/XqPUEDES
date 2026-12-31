@@ -198,7 +198,11 @@ export function Auth({ mode = 'login', value, after, close }) {
               }[step]}
       </Button>
       {config.preview ? (
-        <small>Acceso de prueba por invitación. Utiliza únicamente datos ficticios.</small>
+        <small>
+          {config.temporary
+            ? 'Demo temporal. Los cambios se pierden al reiniciar el servicio. Usa datos ficticios.'
+            : 'Acceso de prueba por invitación. Utiliza únicamente datos ficticios.'}
+        </small>
       ) : step === 'login' ? (
         <button type="button" onClick={() => show('register')}>
           ¿Es tu primera vez? <b>Crea tu cuenta</b>
