@@ -1,0 +1,243 @@
+import Stripe from 'stripe'
+import { z } from 'zod'
+import { base, env, id, now, active, hash } from './config.js'
+import { fail } from './store.js'
+import { getCatalog } from './catalog.js'
+import { queue, deliver } from './mail.js'
+const stripe = env.STRIPE_SECRET_KEY ? new Stripe(env.STRIPE_SECRET_KEY) : null
+export const sales = !!(stripe && env.STRIPE_WEBHOOK_SECRET && env.SALES_ENABLED === 'true')
+export function quote(c, plan, code) {
+  const p = c.plans.find((i) => i.id === plan && i.published)
+  if (!p) fail(404, 'Membresía no disponible.')
+  const coupon =
+    code &&
+    c.coupons.find(
+      (d) =>
+        d.published &&
+        d.code === code.trim().toUpperCase() &&
+        Date.parse(d.until + 'T23:59:59Z') > now(),
+    )
+  if (code && !coupon) fail(400, 'Código no válido o caducado.')
+  const amount = Math.round(p.price * (100 - (coupon?.percent || 0)))
+  return { plan: p.id, title: p.title, months: p.months, amount }
+}
+export function addMonths(start, count) {
+  if (!count) return null
+  const d = new Date(start),
+    date = d.getUTCDate()
+  d.setUTCDate(1)
+  d.setUTCMonth(d.getUTCMonth() + count + 1)
+  d.setUTCDate(0)
+  d.setUTCDate(Math.min(date, d.getUTCDate()))
+  return d.getTime()
+}
+export function applyPayment(u, p) {
+  if (u.payments.some((x) => x.id === p.id)) return
+  const prior = u.membership
+  const start = p.at,
+    renew = prior?.plan === p.plan
+  const unlimited = prior && !prior.end
+  const end = unlimited ? null : addMonths(Math.max(prior?.end || 0, start), p.months)
+  if (!unlimited)
+    u.membership = {
+      plan: p.plan,
+      title: p.title,
+      start: renew && prior.end > start ? prior.start : start,
+      end,
+      payment: p.id,
+    }
+  if (u.deleted) u.membership = null
+  u.payments.unshift(p)
+  queue(u, renew ? 'renewed' : 'welcome')
+  if (prior && !renew) queue(u, 'changed')
+  return u
+}
+export function billing(app, db, auth) {
+  app.post('/api/quote', auth, async (req, res) => {
+    const { plan, code } = z.object({ plan: id, code: z.string().trim().max(25) }).parse(req.body)
+    res.json(quote(await getCatalog(db), plan, code))
+  })
+  app.post('/api/checkout', auth, async (req, res) => {
+    if (!sales) fail(503, 'Las ventas aún no están habilitadas.')
+    const u = req.user
+    if (active(u) && !u.membership.end) fail(409, 'Ya tienes acceso sin vencimiento.')
+    const { plan, code } = z.object({ plan: id, code: z.string().trim().max(25) }).parse(req.body)
+    const q = quote(await getCatalog(db), plan, code)
+    let customer = u.customer
+    if (!customer) {
+      const created = await stripe.customers.create(
+        { email: u.email, name: u.name },
+        { idempotencyKey: 'xqp-' + u._id },
+      )
+      customer = (
+        await db.update('users', u._id, (v) => {
+          v.customer ??= created.id
+          return v
+        })
+      ).customer
+    }
+    const reference = hash([u._id, plan, q.amount, Math.floor(now() / 60000)].join('-'))
+    const metadata = {
+      site: 'xqpuedes',
+      reference,
+      uid: u._id,
+      plan,
+      title: q.title,
+      months: String(q.months),
+      amount: String(q.amount),
+    }
+    const checkout = await stripe.checkout.sessions.create(
+      {
+        customer,
+        mode: 'payment',
+        payment_method_types: ['card'],
+        line_items: [
+          {
+            price_data: {
+              currency: 'usd',
+              unit_amount: q.amount,
+              product_data: { name: '#XqPUEDES · ' + q.title },
+            },
+            quantity: 1,
+          },
+        ],
+        metadata,
+        payment_intent_data: { metadata, setup_future_usage: 'on_session' },
+        success_url: base + '/cuenta?pago=' + reference,
+        cancel_url: base + '/membresias',
+      },
+      { idempotencyKey: reference },
+    )
+    res.json({ url: checkout.url })
+  })
+  app.post('/api/portal', auth, async (req, res) => {
+    if (!stripe || !req.user.customer) fail(409, 'Todavía no hay un método de pago vinculado.')
+    const portal = await stripe.billingPortal.sessions.create({
+      customer: req.user.customer,
+      return_url: base + '/cuenta',
+    })
+    res.json({ url: portal.url })
+  })
+}
+export const webhook =
+  (db, provider = stripe) =>
+  async (req, res) => {
+    if (!provider || !env.STRIPE_WEBHOOK_SECRET) fail(503, 'Stripe sin configurar.')
+    let event
+    try {
+      event = provider.webhooks.constructEvent(
+        req.body,
+        req.headers['stripe-signature'],
+        env.STRIPE_WEBHOOK_SECRET,
+      )
+    } catch {
+      fail(400, 'Firma no válida.')
+    }
+    const s = event.data.object,
+      m = s.metadata
+    if (m?.site !== 'xqpuedes' || !m.uid) return res.sendStatus(200)
+    const user = await db.read('users', m.uid)
+    if (!user || !user.customer || user.customer !== s.customer) fail(409, 'Cuenta no vinculada.')
+    let updated
+    if (
+      ['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(
+        event.type,
+      ) &&
+      s.payment_status === 'paid'
+    ) {
+      if (
+        !Object.hasOwn({ evolutivo: 2, constante: 6, imparable: 0 }, m.plan) ||
+        Number(m.months) !== { evolutivo: 2, constante: 6, imparable: 0 }[m.plan] ||
+        s.currency !== 'usd' ||
+        s.amount_total !== Number(m.amount) ||
+        !s.payment_intent
+      )
+        fail(400, 'Importe incorrecto.')
+      const charge = await provider.charges.list({ payment_intent: s.payment_intent, limit: 1 })
+      const last = charge.data[0]
+      if (!last?.paid) fail(409, 'Pendiente de confirmación.')
+      if (!last.refunded && !last.disputed)
+        updated = await db.update('users', m.uid, (u) =>
+          applyPayment(u, {
+            id: s.payment_intent,
+            reference: m.reference,
+            plan: m.plan,
+            title: m.title,
+            months: Number(m.months),
+            amount: s.amount_total,
+            at: event.created * 1000,
+            receipt: last.receipt_url,
+          }),
+        )
+    } else if (
+      event.type === 'payment_intent.payment_failed' ||
+      (event.type === 'charge.refunded' && s.refunded)
+    ) {
+      updated = await db.update('users', m.uid, (u) => {
+        if (u.lastNotice === event.id) return
+        u.lastNotice = event.id
+        if (event.type === 'charge.refunded') {
+          const paid = u.payments.find((p) => p.id === s.payment_intent)
+          if (!paid || paid.refunded) return
+          markRefunded(u, paid, event.created * 1000)
+          queue(u, 'refund')
+        } else queue(u, 'declined')
+        return u
+      })
+    }
+    if (updated) await deliver(db, updated)
+    res.sendStatus(200)
+  }
+
+function markRefunded(u, paid, at) {
+  paid.refunded = true
+  paid.refundedAt = at
+  delete paid.pending
+  u.membership = null
+  for (const p of u.payments.filter((p) => !p.refunded).sort((a, b) => a.at - b.at)) {
+    const prev = u.membership
+    if (prev && !prev.end) continue
+    u.membership = {
+      plan: p.plan,
+      title: p.title,
+      start: p.at,
+      end: addMonths(Math.max(p.at, prev?.end || 0), p.months),
+      payment: p.id,
+    }
+  }
+  if (u.membership && u.cancelled >= u.membership.start)
+    u.membership.end = Math.min(u.membership.end || Infinity, u.cancelled)
+  if (u.deleted) u.membership = null
+}
+export async function refund(db, uid, id) {
+  const u = await db.read('users', uid)
+  const payment = u?.payments.find((p) => p.id === id)
+  if (!payment || payment.refunded || payment.pending)
+    fail(409, 'Pago no disponible para devolución.')
+  if (u.demo && id.startsWith('demo-') && !stripe) {
+    await db.update('users', uid, (v) => {
+      const p = v.payments.find((x) => x.id === id)
+      if (!p || p.refunded) fail(409, 'La devolución ya fue registrada.')
+      markRefunded(v, p, now())
+      return v
+    })
+    return
+  }
+  if (
+    !stripe ||
+    !env.STRIPE_WEBHOOK_SECRET ||
+    env.REFUNDS_ENABLED !== 'true' ||
+    !id.startsWith('pi_')
+  )
+    fail(403, 'Las devoluciones externas están deshabilitadas.')
+  const result = await stripe.refunds.create(
+    { payment_intent: id },
+    { idempotencyKey: 'refund-' + id },
+  )
+  if (['failed', 'canceled'].includes(result.status)) fail(409, 'Stripe rechazó la devolución.')
+  await db.update('users', uid, (v) => {
+    const p = v.payments.find((x) => x.id === id)
+    if (!p.refunded) p.pending = result.id
+    return v
+  })
+}

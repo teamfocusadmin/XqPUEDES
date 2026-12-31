@@ -1,0 +1,55 @@
+{
+  "name": "xqpuedes",
+  "version": "1.0.0",
+  "description": "Plataforma de entrenamiento de Allyson Ariza",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node test/run.js",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js --dev",
+    "demo": "node server/manage.js demo",
+    "admin": "node server/manage.js admin",
+    "browser": "npm run build && node test/browser.js",
+    "migrate": "node server/migrate.js",
+    "mail": "node server/dispatch.js",
+    "local": "npm run build && npm run demo && node server/index.js --demo",
+    "postbuild": "node server/licenses.js",
+    "preview": "node server/index.js --demo",
+    "backup": "node server/backup.js save",
+    "restore": "node server/backup.js restore"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter-tight": "^6.0.1",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "hls.js": "^1.7.5",
+    "lucide-react": "^1.97.0",
+    "mongodb": "^8.0.0",
+    "otpauth": "^9.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "stripe": "^23.4.0",
+    "write-excel-file": "^4.1.24",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6"
+  },
+  "private": true
+}

@@ -1,0 +1,658 @@
+import { Reports, Refund } from './reports'
+import React, { useEffect, useState } from 'react'
+import { Plus, Pencil, Upload, Search } from 'lucide-react'
+import {
+  api,
+  useApp,
+  Title,
+  Button,
+  Chips,
+  Field,
+  Modal,
+  Spinner,
+  Empty,
+  useTask,
+  usd,
+  date,
+} from './ui'
+const menu = {
+  reports: 'Resumen',
+  audit: 'Actividad',
+  users: 'Usuarios',
+  payments: 'Pagos',
+  plans: 'Membresías',
+  coupons: 'Promociones',
+  workouts: 'Entrenamientos',
+  programs: 'Programas',
+  recipes: 'Recetas',
+  articles: 'Artículos',
+  settings: 'Inicio y mensajes',
+}
+const actions = {
+  cancel: 'Finalizó una membresía',
+  extend: 'Ampliación de membresía',
+  editor: 'Acceso de edición',
+  member: 'Retirada de edición',
+  refund: 'Solicitud de devolución',
+  content: 'Edición de contenido',
+  image: 'Carga de imagen',
+  video: 'Carga de vídeo',
+  disable: 'Suspensión de cuenta',
+  enable: 'Activación de cuenta',
+  logout: 'Cierre de sesiones',
+  invite: 'Invitación',
+}
+const labels = {
+  title: 'Título',
+  description: 'Descripción',
+  instructions: 'Contenido e instrucciones',
+  level: 'Nivel',
+  goal: 'Objetivo',
+  category: 'Categoría',
+  minutes: 'Duración en minutos',
+  equipment: 'Equipamiento',
+  place: 'Modalidad',
+  calories: 'Calorías aproximadas (opcional)',
+  advice: 'Recomendaciones',
+  weeks: 'Semanas',
+  caution: 'Aviso de salud',
+  ingredients: 'Ingredientes',
+  tags: 'Filtros separados por comas',
+  published: 'Publicado',
+  premium: 'Exclusivo para miembros',
+  price: 'Precio en USD',
+  devices: 'Máximo de equipos',
+  code: 'Código',
+  percent: 'Descuento (%)',
+  until: 'Último día (UTC)',
+  trainer: 'Entrenadora',
+  headline: 'Titular de inicio',
+  subtitle: 'Subtítulo',
+  message: 'Mensaje del sistema',
+  encouragement: 'Frase motivacional',
+}
+const images = {
+  hero: 'Portada',
+  slideTwo: 'Segunda portada',
+  slideThree: 'Tercera portada',
+  modeHome: 'En casa',
+  modeGym: 'En gimnasio',
+  modeOutdoor: 'Al aire libre',
+  planImage: 'Membresías',
+  portrait: 'Filosofía',
+  accountImage: 'Acceso a la cuenta',
+  image: 'Imagen de la ficha',
+}
+const options = {
+  place: ['Casa', 'Gimnasio', 'Aire libre'],
+  level: ['Principiante', 'Intermedio', 'Avanzado'],
+}
+const base = {
+  title: '',
+  description: '',
+  instructions: '',
+  image: '/img/portada.webp',
+  premium: true,
+  published: false,
+}
+const empty = {
+  coupons: { code: '', percent: 10, until: '', published: false },
+  workouts: {
+    ...base,
+    place: 'Casa',
+    level: 'Principiante',
+    goal: '',
+    equipment: '',
+    minutes: 20,
+    advice: '',
+    calories: '',
+    video: '',
+  },
+  recipes: { ...base, category: 'Desayuno', ingredients: '', minutes: 15, tags: [] },
+  articles: { ...base, category: '' },
+  programs: { ...base, category: '', level: 'Principiante', weeks: 4, caution: '', sessions: [] },
+}
+function BlockEditor({ draft, update }) {
+  const blocks = draft.blocks || []
+  const total = blocks.reduce((n, b) => n + b.seconds * b.sets + (b.sets - 1) * b.rest, 0)
+  const diff = draft.minutes * 60 - total
+  function change(i, k, v) {
+    update(
+      'blocks',
+      blocks.map((b, j) => (i === j ? { ...b, [k]: v } : b)),
+    )
+  }
+  function move(i, step) {
+    const list = blocks.slice()
+    list.splice(i + step, 0, ...list.splice(i, 1))
+    update('blocks', list)
+  }
+  return (
+    <details className="block-editor">
+      <summary>Rutina guiada · {blocks.length ? blocks.length + ' bloques' : 'Automática'}</summary>
+      <div className="stack">
+        {blocks.length ? (
+          <small>
+            La duración incluye el descanso entre series. Revisa las instrucciones si cambias un
+            ejercicio.
+          </small>
+        ) : (
+          <small>
+            Sin bloques propios, el temporizador reparte el tiempo entre las líneas de instrucciones
+            o usa la rutina original del catálogo.
+          </small>
+        )}
+        {blocks.map((b, i) => (
+          <div key={i} className="panel stack">
+            <div className="row between">
+              <b>Bloque {i + 1}</b>
+              <div className="row">
+                {i > 0 && (
+                  <button type="button" onClick={() => move(i, -1)}>
+                    Subir
+                  </button>
+                )}
+                {i < blocks.length - 1 && (
+                  <button type="button" onClick={() => move(i, 1)}>
+                    Bajar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    update(
+                      'blocks',
+                      blocks.length === 1 ? undefined : blocks.filter((_, j) => j !== i),
+                    )
+                  }
+                >
+                  Quitar
+                </button>
+              </div>
+            </div>
+            <Field
+              label="Ejercicio"
+              required
+              maxLength={180}
+              value={b.title}
+              onChange={(e) => change(i, 'title', e.target.value)}
+            />
+            <div className="pair">
+              {[
+                ['sets', 'Series', 1, 20],
+                ['seconds', 'Segundos por serie', 1, 7200],
+                ['rest', 'Descanso (s)', 0, 7200],
+                ['reps', 'Repeticiones', 0, 500],
+              ].map(([key, label, min, max]) => (
+                <Field
+                  key={key}
+                  label={label}
+                  required
+                  type="number"
+                  min={min}
+                  max={max}
+                  value={b[key]}
+                  onChange={(e) =>
+                    change(i, key, e.target.value === '' ? '' : Number(e.target.value))
+                  }
+                />
+              ))}
+            </div>
+            <Field
+              label="Alternativa sin equipo (opcional)"
+              maxLength={180}
+              value={b.alt}
+              onChange={(e) => change(i, 'alt', e.target.value)}
+            />
+          </div>
+        ))}
+        {blocks.length < 99 && (
+          <Button
+            type="button"
+            className="line"
+            onClick={() =>
+              update('blocks', [
+                ...blocks,
+                {
+                  title: '',
+                  sets: 1,
+                  seconds: Math.max(1, Math.min(diff || 60, 7200)),
+                  rest: 0,
+                  reps: 0,
+                  alt: '',
+                },
+              ])
+            }
+          >
+            <Plus size={16} />
+            Añadir bloque
+          </Button>
+        )}
+        {!!blocks.length && (
+          <div className="stack">
+            <b>
+              {Math.floor(total / 60)} min {total % 60} s de {draft.minutes} min
+            </b>
+            {!!diff && (
+              <small>
+                {diff > 0 ? 'Faltan' : 'Sobran'} {Math.abs(diff)} segundos. Ajusta la duración o los
+                bloques.
+              </small>
+            )}
+            {!!diff && total > 0 && total <= 7200 && total % 60 === 0 && (
+              <Button type="button" className="line" onClick={() => update('minutes', total / 60)}>
+                Usar duración de {total / 60} min
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </details>
+  )
+}
+
+function Editor({ type, item, site, done }) {
+  const [draft, set] = useState(() => ({
+    ...item,
+    id: item.id || crypto.randomUUID(),
+    ...(item.tags && { tags: item.tags.join(', ') }),
+  }))
+  const { busy, run, error } = useTask()
+  const update = (k, v) => set((d) => ({ ...d, [k]: v }))
+  function save(e) {
+    e.preventDefault()
+    run(async () => {
+      const data = { ...draft }
+      if (type === 'recipes')
+        data.tags = data.tags
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      await api('admin/content/' + type, data, 'PUT')
+      await done()
+    })
+  }
+  async function upload(file, k) {
+    if (k !== 'video') return update(k, (await api('admin/image', file)).image)
+    if (file.size > 200000000)
+      throw Error(
+        'Para archivos de más de 200 MB usa la carga reanudable de Stream y pega el ID del vídeo privado.',
+      )
+    const { uploadURL, uid } = await api('admin/video', {})
+    const body = new FormData()
+    body.append('file', file)
+    const r = await fetch(uploadURL, { method: 'POST', body })
+    if (!r.ok) throw Error('No se pudo subir el vídeo.')
+    update(k, uid)
+  }
+  return (
+    <form className="stack" onSubmit={save}>
+      <h2>{menu[type]}</h2>
+      {Object.keys(item).map((k) => {
+        if (k === 'sessions')
+          return (
+            <div key={k} className="stack">
+              <b>Sesiones de la semana</b>
+              {draft.sessions.map((id, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() =>
+                    update(
+                      k,
+                      draft.sessions.filter((_, j) => i !== j),
+                    )
+                  }
+                >
+                  {i + 1}. {site.workouts.find((w) => w.id === id)?.title} ×
+                </button>
+              ))}
+              <select
+                value=""
+                aria-label="Añadir entrenamiento"
+                onChange={(e) => update(k, [...draft.sessions, e.target.value])}
+              >
+                <option value="" disabled>
+                  Añadir entrenamiento
+                </option>
+                {site.workouts
+                  .filter((w) => w.published)
+                  .map((w) => (
+                    <option value={w.id} key={w.id}>
+                      {w.title}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )
+        if (images[k] || k === 'video')
+          return (
+            <div key={k} className="stack">
+              <b>{images[k]}</b>
+              {k !== 'video' ? (
+                <img className="preview" src={draft[k]} alt="Vista previa" />
+              ) : (
+                <Field
+                  label="ID de vídeo privado en Cloudflare Stream"
+                  value={draft[k]}
+                  onChange={(e) => update(k, e.target.value)}
+                  placeholder="Opcional · 32 caracteres"
+                />
+              )}
+              <label className="btn line">
+                <Upload size={17} />
+                Subir {k === 'video' ? 'vídeo' : 'imagen'}
+                <input
+                  hidden
+                  disabled={busy}
+                  type="file"
+                  accept={k === 'video' ? 'video/*' : 'image/jpeg,image/png,image/webp'}
+                  onChange={(e) => {
+                    const f = e.target.files[0]
+                    if (f) run(() => upload(f, k))
+                  }}
+                />
+              </label>
+            </div>
+          )
+        if (!labels[k]) return null
+        if (typeof item[k] === 'boolean')
+          return (
+            <label key={k} className="check">
+              <input
+                type="checkbox"
+                checked={draft[k]}
+                onChange={(e) => update(k, e.target.checked)}
+              />
+              {labels[k]}
+            </label>
+          )
+        const numeric = typeof item[k] === 'number'
+        return (
+          <Field
+            key={k}
+            label={labels[k]}
+            type={numeric ? 'number' : k === 'until' ? 'date' : 'text'}
+            area={['instructions', 'description', 'advice', 'ingredients'].includes(k)}
+            options={options[k]}
+            value={draft[k]}
+            min={numeric ? 1 : undefined}
+            step={k === 'price' ? '.01' : undefined}
+            required={!['calories', 'message', 'caution', 'subtitle'].includes(k)}
+            onChange={(e) => update(k, numeric ? Number(e.target.value) : e.target.value)}
+          />
+        )
+      })}
+      {type === 'workouts' && <BlockEditor draft={draft} update={update} />}
+      {error && <p role="alert">{error}</p>}
+      <Button disabled={busy} className="coral">
+        {busy ? 'Procesando…' : 'Guardar cambios'}
+      </Button>
+    </form>
+  )
+}
+function Manage({ user, done }) {
+  const { run, busy, error } = useTask()
+  if (!user.uid)
+    return (
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const data = Object.fromEntries(new FormData(e.target))
+          run(async () => {
+            await api('admin/invite', data)
+            await done()
+          })
+        }}
+      >
+        <h2>Invitar a la plataforma</h2>
+        <Field label="Nombre" name="name" required />
+        <Field label="Correo" type="email" name="email" required />
+        {error && <p role="alert">{error}</p>}
+        <Button disabled={busy}>Enviar invitación</Button>
+      </form>
+    )
+  return (
+    <div className="stack">
+      <h2>{user.name}</h2>
+      <p>
+        {user.email} · {user.verified ? 'Verificado' : 'Por verificar'} · {user.sessions} sesiones
+      </p>
+      <h3>{user.membership?.title || 'Sin membresía'}</h3>
+      {user.membership && (
+        <p>
+          {date(user.membership.start)} — {date(user.membership.end)}
+        </p>
+      )}
+      {!user.admin &&
+        [
+          [
+            user.disabled ? 'enable' : 'disable',
+            user.disabled ? 'Habilitar cuenta' : 'Suspender cuenta',
+          ],
+          ['logout', 'Cerrar todas las sesiones'],
+          [
+            user.editor ? 'member' : 'editor',
+            user.editor ? 'Quitar permisos de edición' : 'Dar acceso de edición',
+          ],
+          ...(user.active && user.membership.end ? [['extend', 'Ampliar 7 días']] : []),
+          ...(user.active ? [['cancel', 'Finalizar membresía']] : []),
+        ].map(([key, label]) => (
+          <Button
+            className="line"
+            disabled={busy}
+            key={key}
+            onClick={() => {
+              if (window.confirm(label + ' · ' + user.email + '?'))
+                run(async () => {
+                  await api('admin/users/' + user.uid, { action: key })
+                  await done()
+                })
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  )
+}
+export default function Admin() {
+  const { refresh, notify, user, config } = useApp()
+  const tabs = user.admin
+    ? menu
+    : Object.fromEntries(
+        Object.entries(menu).filter(([k]) =>
+          ['workouts', 'programs', 'recipes', 'articles'].includes(k),
+        ),
+      )
+  const [data, set] = useState(null),
+    [type, choose] = useState(user.admin ? 'reports' : 'workouts'),
+    [item, edit] = useState(null),
+    [q, search] = useState(''),
+    [status, filter] = useState('Todos')
+  const { run, error } = useTask()
+  const reload = async () => set(await api('admin'))
+  useEffect(() => {
+    run(reload)
+  }, [])
+  async function done() {
+    await Promise.all([reload(), refresh()])
+    edit(null)
+    notify('Cambios guardados')
+  }
+  if (error)
+    return (
+      <div className="page wrap" role="alert">
+        {error}
+      </div>
+    )
+  if (!data) return <Spinner />
+  const { site } = data
+  const users = data.users.filter((u) => !u.deleted)
+  const payments = data.users
+    .flatMap((u) => u.payments.map((p) => ({ ...p, email: u.email, uid: u.uid })))
+    .sort((a, b) => b.at - a.at)
+  const rows =
+    type === 'users'
+      ? users
+      : type === 'payments'
+        ? payments
+        : type === 'settings'
+          ? [site.settings]
+          : site[type] || []
+  const visible = rows.filter(
+    (r) =>
+      (type !== 'users' ||
+        status === 'Todos' ||
+        (status === 'Activas'
+          ? r.active
+          : status === 'Vencidas'
+            ? r.membership && !r.active
+            : !r.membership)) &&
+      [r.name, r.email, r.code, r.title, r.headline]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.toLowerCase()),
+  )
+  return (
+    <div className="page wrap admin">
+      <Title
+        title="Administración"
+        label={user.demo ? 'Demostración · Datos ficticios' : 'Panel privado'}
+      />
+      {user.admin && (
+        <div className="grid metrics">
+          {[
+            [users.length, 'Usuarios'],
+            [users.filter((u) => u.active).length, 'Membresías activas'],
+            [users.filter((u) => u.membership && !u.active).length, 'Membresías inactivas'],
+          ].map(([n, t]) => (
+            <div key={t} className="panel">
+              <h2>{n}</h2>
+              <p>{t}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      <Chips
+        options={Object.values(tabs)}
+        value={menu[type]}
+        set={(v) => {
+          choose(Object.keys(tabs).find((k) => tabs[k] === v))
+          search('')
+          filter('Todos')
+        }}
+      />
+      {type === 'reports' ? (
+        <Reports data={data} />
+      ) : type === 'audit' ? (
+        <div className="block">
+          <h3>Acciones recientes</h3>
+          {!data.events.length && <Empty>Todavía no hay cambios registrados.</Empty>}
+          {data.events.map((e, i) => (
+            <div key={i} className="listrow">
+              <div>
+                {users.find((u) => u.uid === e.actor)?.name || 'Equipo'} ·{' '}
+                {actions[e.action] || e.action}
+                <small>
+                  {new Date(e.at).toLocaleString('es')} ·{' '}
+                  {users.find((u) => u.uid === e.resource)?.name || menu[e.resource] || e.resource}
+                </small>
+              </div>
+              {e.status}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="filters">
+            <div className="search">
+              <Search size={18} />
+              <input
+                type="search"
+                aria-label="Buscar"
+                placeholder="Buscar"
+                value={q}
+                onChange={(e) => search(e.target.value)}
+              />
+            </div>
+            {type === 'users' && (
+              <select
+                aria-label="Membresía"
+                value={status}
+                onChange={(e) => filter(e.target.value)}
+              >
+                {['Todos', 'Activas', 'Vencidas', 'Sin plan'].map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            )}
+            {((type === 'users' && !config.preview) || empty[type]) && (
+              <Button onClick={() => edit(empty[type] || {})}>
+                <Plus />
+                {type === 'users' ? 'Invitar' : 'Crear'}
+              </Button>
+            )}
+          </div>
+          {visible.length ? (
+            visible.map((r) => (
+              <button
+                key={r.id || r.uid || 'site'}
+                className="listrow"
+
+                onClick={() => edit(r)}
+              >
+                {r.image && <img alt="" src={r.image} />}
+                <div>
+                  {r.name || r.title || r.headline || r.code}
+                  <small>
+                    {(r.editor ? 'Edición · ' + r.email : r.email) ||
+                      r.category ||
+                      r.description ||
+                      r.until}
+                  </small>
+                </div>
+                <span>
+                  {type === 'users'
+                    ? r.disabled
+                      ? 'Suspendida'
+                      : r.active
+                        ? r.membership.title
+                        : r.membership
+                          ? 'Vencida'
+                          : 'Sin plan'
+                    : type === 'payments'
+                      ? date(r.at) +
+                        ' · ' +
+                        usd(r.amount / 100) +
+                        (r.refunded ? ' · Reembolsado' : r.pending ? ' · Pendiente' : '')
+                      : r.published !== undefined
+                        ? r.published
+                          ? 'Publicado'
+                          : 'Borrador'
+                        : ''}
+                </span>
+                {type !== 'payments' && <Pencil size={17} />}
+              </button>
+            ))
+          ) : (
+            <Empty>Sin resultados.</Empty>
+          )}
+        </>
+      )}
+      {item && (
+        <Modal close={() => edit(null)}>
+          {type === 'payments' ? (
+            <Refund item={item} done={done} />
+          ) : type === 'users' ? (
+            <Manage user={item} done={done} />
+          ) : (
+            <Editor type={type} item={item} site={site} done={done} />
+          )}
+        </Modal>
+      )}
+    </div>
+  )
+}
