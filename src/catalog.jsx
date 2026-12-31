@@ -63,6 +63,7 @@ function Hero() {
   } = useApp()
   const [idx, slide] = useState(0)
   const [film, watch] = useState(null)
+  const [paused, pause] = useState(false)
   const touch = React.useRef(null)
   const clips = ['casa', 'gimnasio', 'exterior']
   const slides = [
@@ -75,6 +76,16 @@ function Hero() {
     ],
   ]
   const [, title, subtitle] = slides[idx]
+  useEffect(() => {
+    if (film !== null || paused || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setTimeout(() => slide((current) => (current + 1) % slides.length), 4000)
+    return () => clearTimeout(timer)
+  }, [idx, film, paused])
+  useEffect(() => {
+    const resume = () => pause(document.hidden)
+    document.addEventListener('visibilitychange', resume)
+    return () => document.removeEventListener('visibilitychange', resume)
+  }, [])
   return (
     <section
       className={'hero h' + idx}
