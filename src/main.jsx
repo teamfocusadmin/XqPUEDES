@@ -132,7 +132,8 @@ function Page() {
   if (section === 'progreso') return <Progress />
   if (section === 'chat') return <Chat />
   if (section === 'sesion') return <Session id={id} />
-  if (section === 'admin') return user?.admin || user?.editor ? <Admin /> : <AdminAccess />
+  if (section === 'admin')
+    return user?.admin || user?.editor ? <Admin Header={Header} /> : <AdminAccess />
   if (section === 'privacidad')
     return (
       <article className="wrap page prose">

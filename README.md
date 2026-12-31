@@ -12,6 +12,10 @@ Entra con `PREVIEW_ADMIN_EMAIL` y `PREVIEW_ADMIN_PASSWORD` del archivo privado d
 - La estrella destaca o retira un recurso de los destacados. Las flechas reordenan dentro de cada grupo con los filtros desactivados. Las tres primeras posiciones destacadas de Programas se muestran en Inicio. Si no hay ninguna, se oculta esa sección. Las flechas dentro de una ficha de programa modifican el orden de sus sesiones semanales.
 - La estrella y las flechas de la lista guardan al instante. Para editar una ficha pulsa **Guardar cambios**. Si otro editor ha cambiado el catálogo, usa **Actualizar** antes de repetir el cambio.
 
+- **Usuarios → Crear cuenta de prueba** genera credenciales de una compra ficticia en la V2. En otra ventana privada entra en Mi cuenta, elige plan y pulsa **Simular pago**. En Pagos, actualiza la lista, filtra **Por aprobar** y busca el correo. Revisar antes de aprobar. La renovación conserva el tiempo pendiente. Las cuentas de prueba usan memoria temporal.
+- **Contenido** permite editar y previsualizar seis páginas antes de publicar en bloque. Los cambios aún sin publicar solo viven en la pestaña. **Mi progreso** sincroniza los días del gráfico semanal, el plan, el calendario y el historial mensual.
+- **Pruebas**. Ejecuta `npm test`, `npm run browser`, `node test/preview.js` y `node test/load.js` con Node 24 y Chromium. La prueba de carga crea un servidor local aislado y evalúa 216 lecturas con 1, 5 y 15 solicitudes simultáneas.
+
 ### Entorno de prueba alojado
 
 [Web en Render](https://xqpuedes-allyson.onrender.com) · [Mi cuenta](https://xqpuedes-allyson.onrender.com/cuenta) · [Administración](https://xqpuedes-allyson.onrender.com/admin)
@@ -101,7 +105,7 @@ Abre [Mi cuenta](http://localhost:3000/cuenta). La terminal muestra las contrase
 | Constante | 6 meses | 119 | 4 |
 | Imparable | Pago único, sin vencimiento automático | 500 | 7 |
 
-Se verifica el correo antes de pagar. La activación exige confirmación firmada del proveedor y comprobación del cobro. La URL de retorno solo actualiza el estado. Los planes temporales se renuevan manualmente y conservan el tiempo pendiente. Los cambios de plan aplican el límite nuevo al confirmar el cobro. Los precios y los equipos se editan desde el panel.
+Se verifica el correo antes de pagar. La activación exige confirmación firmada del proveedor, comprobación del cobro y aprobación manual desde Pagos. Una denegación requiere motivo y no realiza una devolución. La URL de retorno solo actualiza el estado. Los planes temporales se renuevan manualmente y conservan el tiempo pendiente. El límite nuevo se aplica al aprobar. Cambiar un plan activo desde Usuarios reinicia el plazo hoy, requiere motivo y no cobra la diferencia. Los precios y los equipos se editan desde el panel.
 
 ### Respaldo y recuperación
 

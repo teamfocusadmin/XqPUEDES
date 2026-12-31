@@ -1172,7 +1172,7 @@ input[type='checkbox'] {
   text-align: center;
   justify-items: center;
 }
-.calendar span {
+.calendar button {
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -2158,4 +2158,27 @@ progress {
   border-radius: 30px;
   color: white;
   background: #18181bcc;
+}
+
+.calendar button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.week-nav button {
+  display: grid;
+  place-items: center;
+  min-width: 38px;
+  min-height: 36px;
+  border: 1px solid #9996;
+  border-radius: 30px;
+  padding: 0 10px;
+}
+.week-nav b {
+  font-size: 15px;
+  text-align: center;
+}
+.week,
+.calendar,
+.activity-chart {
+  touch-action: pan-y pinch-zoom;
 }

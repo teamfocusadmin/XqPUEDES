@@ -27,6 +27,14 @@ const templates = {
     'Aviso de seguridad',
     'Detectamos un acceso desde otro navegador o un cambio de seguridad. Revisa tus equipos y cambia la contraseña si no lo reconoces.',
   ],
+  received: [
+    'Pago recibido',
+    'El equipo revisará el pago antes de activar tu membresía. No necesitas volver a pagar.',
+  ],
+  rejected: [
+    'Revisión de tu pago',
+    'No se ha activado la membresía de esta compra. Contacta con soporte para revisar el pago y su devolución.',
+  ],
   welcome: [
     '¡Te damos la bienvenida a #XqPUEDES! Tu evolución comienza hoy.',
     'Pago recibido y membresía activada. Elige un programa, explora las recetas y registra tu primer entrenamiento en Mi progreso.',

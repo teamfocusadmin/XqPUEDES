@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import {
   account,
+  remember,
   digest,
   matches,
   email,
@@ -270,7 +271,18 @@ export function access(db, app) {
           }),
       })
       .parse(req.body)
-    const u = await db.update('users', req.user._id, (v) => ({ ...v, ...profile }))
+    const u = await db.update('users', req.user._id, (v) => {
+      const labels = {
+        goal: 'objetivo',
+        place: 'modalidad',
+        preferences: 'preferencias',
+        zone: 'zona horaria',
+        name: 'nombre',
+      }
+      const fields = Object.keys(labels).filter((k) => k in profile && v[k] !== profile[k])
+      if (fields.length) remember(v, 'Actualizó ' + fields.map((k) => labels[k]).join(', '))
+      return { ...v, ...profile }
+    })
     res.json(clientUser(u, req.key))
   })
 }

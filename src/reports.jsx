@@ -1,7 +1,8 @@
+import { Review, paymentLabel } from './subscriptions'
 import React, { useState } from 'react'
 import { Download, Activity, Wallet, RotateCcw } from 'lucide-react'
 import { api, useTask, Button, usd, date, Chips, Empty } from './ui'
-export function Reports({ data }) {
+export function Reports({ data, selectTab }) {
   const { site, popularity } = data
   const users = data.users.filter((u) => !u.deleted)
   const [range, setRange] = useState('Meses')
@@ -63,7 +64,7 @@ export function Reports({ data }) {
         p.name,
         p.title,
         p.amount / 100,
-        p.refunded ? 'Reembolsado' : p.pending ? 'Pendiente' : 'Cobrado',
+        paymentLabel(p),
         p.refundedAt ? new Date(p.refundedAt).toISOString().slice(0, 10) : '',
       ]),
     ]
@@ -169,11 +170,20 @@ export function Reports({ data }) {
           [rate(repeats.length), 'Recompra', repeats.length + ' con dos o más compras'],
           [rate(cancelled.length), 'Cancelación', cancelled.length + ' con baja registrada'],
         ].map(([n, t, s]) => (
-          <div className="panel" key={t}>
+          <button
+            className="panel"
+            key={t}
+            onClick={() =>
+              selectTab(
+                'users',
+                t === 'Recompra' ? t : t === 'Cancelación' ? 'Con baja' : 'Con actividad',
+              )
+            }
+          >
             <small>{t}</small>
             <h3>{n}</h3>
-            <small>{s}</small>
-          </div>
+            <small>{s} ↗</small>
+          </button>
         ))}
       </div>
       <small>
@@ -192,11 +202,8 @@ export function Refund({ item, done }) {
         {item.email} · {date(item.at)}
       </p>
       <h3>{usd(item.amount / 100)}</h3>
-      {item.refunded ? (
-        'Reembolsado'
-      ) : item.pending ? (
-        'Pendiente de confirmación de Stripe'
-      ) : (
+      <Review item={item} done={done} />
+      {item.refunded || item.pending ? null : (
         <Button
           disabled={busy}
           onClick={() => {

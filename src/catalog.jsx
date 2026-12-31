@@ -57,28 +57,25 @@ const lists = {
   recipes: '/nutricion',
   articles: '/nutricion',
 }
-function Hero() {
+function Hero({ slideIndex }) {
   const {
     catalog: { settings: s },
     user,
   } = useApp()
-  const [idx, slide] = useState(0)
+  const [idx, slide] = useState(slideIndex ?? 0)
   const [film, watch] = useState(null)
   const [paused, pause] = useState(false)
   const touch = React.useRef(null)
   const clips = ['casa', 'gimnasio', 'exterior']
   const slides = [
     [s.hero, s.headline, s.subtitle],
-    [s.slideTwo, 'La fuerza se construye.', 'Encuentra un programa que crezca contigo.'],
-    [
-      s.slideThree,
-      'A tu ritmo, en tu espacio.',
-      'Haz de cada momento una oportunidad para moverte.',
-    ],
+    [s.slideTwo, s.headlineTwo, s.subtitleTwo],
+    [s.slideThree, s.headlineThree, s.subtitleThree],
   ]
   const [, title, subtitle] = slides[idx]
   useEffect(() => {
     if (
+      slideIndex !== undefined ||
       film !== null ||
       paused ||
       document.hidden ||
@@ -193,7 +190,7 @@ function Hero() {
         <Modal close={() => watch(null)}>
           <div className="stack preview-reel">
             <small className="tag">Avance · {film + 1} / 3</small>
-            <h2>Entrena a tu manera</h2>
+            <h2>{c.settings.modalities}</h2>
             <video
               key={film}
               controls
@@ -232,17 +229,17 @@ function FAQ({ title, children }) {
     </details>
   )
 }
-export function Home() {
+export function Home({ slideIndex }) {
   const { catalog: c, user } = useApp()
   const featured = c.programs.filter((p) => p.featured).slice(0, 3)
   return (
     <>
-      <Hero />
+      <Hero key={slideIndex} slideIndex={slideIndex} />
       <div className="wrap home">
         {c.settings.message && <p className="info">{c.settings.message}</p>}
         <section id="modalidades">
           <div className="section-heading">
-            <h2>Entrena a tu manera</h2>
+            <h2>{c.settings.modalities}</h2>
             <Link to="/entrenamientos" className="inline">
               Ver entrenamientos <ArrowUpRight size={19} />
             </Link>
@@ -277,7 +274,7 @@ export function Home() {
         {!!featured.length && (
           <section>
             <div className="section-heading">
-              <h2>Programas destacados</h2>
+              <h2>{c.settings.featuredTitle}</h2>
               <Link className="inline" to="/programas">
                 Ver todos <ArrowUpRight size={19} />
               </Link>
@@ -330,7 +327,12 @@ export function Grid({ items, type }) {
   return (
     <RevealGrid>
       {items.map((item) => (
-        <Link key={item.id} className="card" to={pathOf(type, item.id)}>
+        <Link
+          key={item.id}
+          className="card"
+          data-preview={type + '-' + item.id}
+          to={pathOf(type, item.id)}
+        >
           <div className="card-img">
             <img src={item.image} className="cover" loading="lazy" alt="" />
             <span className="badge">{item.place || item.category}</span>
@@ -407,14 +409,8 @@ export function Explore({ type }) {
     <div className="wrap page">
       <Title
         label={meal ? 'Alimenta tu evolución' : 'Encuentra tu ritmo'}
-        title={heading[type]}
-        copy={
-          work
-            ? 'Elige dónde entrenar y cuánto tiempo dedicarte.'
-            : meal
-              ? 'Recetas sencillas e ideas para comer con variedad.'
-              : 'Elige un objetivo y sigue tu plan semana a semana.'
-        }
+        title={c.settings[type + 'Title']}
+        copy={c.settings[type + 'Copy']}
       >
         <div className="search">
           <Search size={18} />
@@ -469,7 +465,7 @@ export function Explore({ type }) {
       <Grid items={results} type={type} />
       {meal && (
         <section className="block">
-          <h2>Hábitos y bienestar</h2>
+          <h2>{c.settings.habits}</h2>
           <Grid items={c.articles} type="articles" />
           <p className="fine">
             Estas ideas son generales. Si tienes alergias o necesidades clínicas, consulta con un

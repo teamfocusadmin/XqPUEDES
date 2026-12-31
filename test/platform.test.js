@@ -9,7 +9,7 @@ import { createApp } from '../server/app.js'
 import { hash, day, now, account, token } from '../server/config.js'
 import { schemas, seed, save, publicCatalog } from '../server/catalog.js'
 import { safety, suggest } from '../server/coach.js'
-import { applyPayment, addMonths, quote } from '../server/payments.js'
+import { decide, recordPayment, addMonths, quote } from '../server/payments.js'
 import { dispatch } from '../server/mail.js'
 
 test('Catálogo, recursos, integridad de programas y barrera premium', () => {
@@ -46,13 +46,24 @@ test('Precios en centavos, vencimiento de códigos y meses naturales', () => {
 test('La renovación conserva tiempo y el mismo pago no se aplica dos veces', () => {
   const user = account('a@a.net', 'Prueba', '')
   const p = { plan: 'evolutivo', id: '1', months: 2, at: now() }
-  applyPayment(user, p)
+  user.verified = true
+  const approve = (id) => decide(user, { action: 'approve', payment: id }, 'owner', seed.plans)
+  recordPayment(user, p)
+  assert.ok(!user.membership)
+  approve('1')
   const end = user.membership.end
-  applyPayment(user, p)
+  recordPayment(user, p)
+  assert.throws(() => approve('1'), /revisado/)
   assert.equal(end, user.membership.end)
-  applyPayment(user, { ...p, id: '2' })
+  recordPayment(user, { ...p, id: '2' })
+  approve('2')
   assert.equal(user.membership.end, addMonths(end, 2))
   assert.equal(user.payments.length, 2)
+  const before = structuredClone(user.membership)
+  recordPayment(user, { ...p, id: '3' })
+  decide(user, { action: 'reject', payment: '3', reason: 'Pago duplicado' }, 'owner', seed.plans)
+  assert.deepEqual(user.membership, before)
+  assert.throws(() => approve('3'), /revisado/)
 })
 test('Riesgo y personalización local', () => {
   for (const s of ['dolor en el pecho', 'me cuesta respirar', 'un desmayo', 'sangrado'])
@@ -181,6 +192,21 @@ test('Registro, pagos firmados, sesiones y permisos a través de HTTP', async (t
   const results = await Promise.all([hook(data), hook(data)])
   assert.equal(results[0].status, 200)
   assert.equal((await get('state')).body.user.payments.length, 1)
+  assert.equal((await get('content/workouts/base')).status, 403)
+  const endpoint = 'admin/membership/' + uid
+  const approve = { action: 'approve', payment: 'pi_1' }
+  assert.equal((await call(endpoint, approve, cookie)).status, 403)
+  const reviewer = account('test-admin@example.test', 'Admin', '')
+  const key = token()
+  reviewer.admin = reviewer.verified = true
+  reviewer.sessions = [{ id: token(), key: hash(key), expires: now() + day }]
+  await db.update('users', hash(reviewer.email), () => reviewer)
+  const adminCookie = 'xqp=' + hash(reviewer.email) + '.' + key
+  const decisions = await Promise.all([
+    call(endpoint, approve, adminCookie),
+    call(endpoint, approve, adminCookie),
+  ])
+  assert.deepEqual(decisions.map((d) => d.status).sort(), [200, 409])
   assert.ok((await get('content/workouts/base')).body.instructions)
   const session = { requestId: randomUUID(), workout: 'base', minutes: 16, zone: 'America/Bogota' }
   await Promise.all([call('complete', session, cookie), call('complete', session, cookie)])
@@ -196,6 +222,16 @@ test('Registro, pagos firmados, sesiones y permisos a través de HTTP', async (t
   assert.equal((await call('auth/login', credentials)).status, 409)
   await call('sessions/' + second.body.sessions[0].id, null, cookie, {}, 'DELETE')
   assert.equal((await call('state', null, second.cookie)).body.user, null)
+  const change = {
+    action: 'change',
+    payment: 'pi_1',
+    plan: 'constante',
+    current: 'evolutivo',
+    reason: 'Corrección de prueba',
+  }
+  assert.equal((await call(endpoint, change, adminCookie)).status, 200)
+  assert.equal((await get('state')).body.user.membership.plan, 'constante')
+  assert.equal((await get('state')).body.user.payments[0].plan, 'evolutivo')
   data.type = 'charge.refunded'
   data.id = 'evt_2'
   data.data.object.refunded = true

@@ -1,6 +1,6 @@
 import Stripe from 'stripe'
 import { z } from 'zod'
-import { base, env, id, now, active, hash } from './config.js'
+import { base, env, id, now, active, hash, preview, token } from './config.js'
 import { fail } from './store.js'
 import { getCatalog } from './catalog.js'
 import { queue, deliver } from './mail.js'
@@ -31,25 +31,90 @@ export function addMonths(start, count) {
   d.setUTCDate(Math.min(date, d.getUTCDate()))
   return d.getTime()
 }
-export function applyPayment(u, p) {
+export function recordPayment(u, p) {
   if (u.payments.some((x) => x.id === p.id)) return
+  u.payments.unshift({ ...p, review: 'waiting' })
+  queue(u, 'received')
+  return u
+}
+function grant(u, p) {
   const prior = u.membership
-  const start = p.at,
-    renew = prior?.plan === p.plan
-  const unlimited = prior && !prior.end
-  const end = unlimited ? null : addMonths(Math.max(prior?.end || 0, start), p.months)
-  if (!unlimited)
+  const start = p.approvedAt ?? p.at
+  if (prior && !prior.end) return
+  u.membership = {
+    plan: p.plan,
+    title: p.title,
+    payment: p.id,
+    start: prior?.plan === p.plan && prior.end > start ? prior.start : start,
+    end: addMonths(Math.max(prior?.end || 0, start), p.months),
+  }
+}
+export function decide(u, data, actor, plans) {
+  if (!u || u.deleted || u.admin || u.disabled || !u.verified)
+    fail(409, 'La cuenta no está disponible para esta operación.')
+  const { action, payment, plan, reason } = z
+    .object({
+      action: z.enum(['approve', 'reject', 'change']),
+      payment: z.string().min(1).max(150),
+      plan: id.optional(),
+      reason: z.string().trim().max(240).default(''),
+    })
+    .parse(data)
+  const paid = u.payments.find((p) => p.id === payment)
+  if (!paid || paid.refunded || paid.pending) fail(409, 'Este cobro no está disponible.')
+  if (action !== 'approve' && reason.length < 4) fail(400, 'Indica el motivo de la decisión.')
+  const at = now()
+  const from = u.membership?.title || 'Sin plan'
+  if (action === 'change') {
+    const target = plans.find((p) => p.id === plan && p.published)
+    if (
+      !active(u) ||
+      u.membership.payment !== payment ||
+      !target ||
+      target.id === u.membership.plan ||
+      data.current !== u.membership.plan ||
+      (paid.review && paid.review !== 'approved')
+    )
+      fail(409, 'Actualiza la ficha y comprueba la membresía activa.')
     u.membership = {
-      plan: p.plan,
-      title: p.title,
-      start: renew && prior.end > start ? prior.start : start,
-      end,
-      payment: p.id,
+      payment,
+      plan: target.id,
+      title: target.title,
+      start: at,
+      end: addMonths(at, target.months),
     }
-  if (u.deleted) u.membership = null
-  u.payments.unshift(p)
-  queue(u, renew ? 'renewed' : 'welcome')
-  if (prior && !renew) queue(u, 'changed')
+    paid.override = { ...u.membership }
+    queue(u, 'changed')
+  } else {
+    if (paid.review !== 'waiting') fail(409, 'El pago ya fue revisado.')
+    paid.reviewedAt = at
+    if (action === 'approve') {
+      if (active(u) && !u.membership.end) fail(409, 'La cuenta ya tiene acceso sin vencimiento.')
+      paid.review = 'approved'
+      paid.approvedAt = at
+      const renew = u.membership?.plan === paid.plan
+      grant(u, paid)
+      queue(u, renew ? 'renewed' : 'welcome')
+    } else {
+      paid.review = 'rejected'
+      queue(u, 'rejected')
+    }
+  }
+  if (action !== 'reject') {
+    const limit = plans.find((p) => p.id === u.membership.plan)?.devices || 1
+    u.sessions = u.sessions.filter((s) => s.expires > at).slice(0, limit)
+  }
+  u.decisions ??= []
+  u.decisions.unshift({
+    action,
+    actor,
+    at,
+    reason,
+    payment,
+    from,
+    to: u.membership?.title || 'Sin plan',
+    end: u.membership?.end,
+  })
   return u
 }
 export function billing(app, db, auth) {
@@ -57,9 +122,33 @@ export function billing(app, db, auth) {
     const { plan, code } = z.object({ plan: id, code: z.string().trim().max(25) }).parse(req.body)
     res.json(quote(await getCatalog(db), plan, code))
   })
+  if (preview)
+    app.post('/api/trial-payment', auth, async (req, res) => {
+      const { plan, code } = z.object({ plan: id, code: z.string().trim().max(25) }).parse(req.body)
+      const q = quote(await getCatalog(db), plan, code)
+      const reference = token()
+      await db.update('users', req.user._id, (u) => {
+        if (!u.demo || !u.buyerDemo || u.admin || u.editor)
+          fail(403, 'Usa una cuenta de prueba creada desde Usuarios.')
+        if (
+          (active(u) && !u.membership.end) ||
+          u.payments.some((p) => p.review === 'waiting' && !p.refunded)
+        )
+          fail(409, 'Revisa tu membresía y tus pagos pendientes.')
+        return recordPayment(u, {
+          ...q,
+          at: now(),
+          id: 'demo-' + reference.slice(0, 12),
+          reference,
+        })
+      })
+      res.json({ reference })
+    })
   app.post('/api/checkout', auth, async (req, res) => {
     if (!sales) fail(503, 'Las ventas aún no están habilitadas.')
     const u = req.user
+    if (u.payments.some((p) => p.review === 'waiting' && !p.refunded))
+      fail(409, 'Tienes un pago en revisión.')
     if (active(u) && !u.membership.end) fail(409, 'Ya tienes acceso sin vencimiento.')
     const { plan, code } = z.object({ plan: id, code: z.string().trim().max(25) }).parse(req.body)
     const q = quote(await getCatalog(db), plan, code)
@@ -158,7 +247,7 @@ export const webhook =
       if (!last?.paid) fail(409, 'Pendiente de confirmación.')
       if (!last.refunded && !last.disputed)
         updated = await db.update('users', m.uid, (u) =>
-          applyPayment(u, {
+          recordPayment(u, {
             id: s.payment_intent,
             reference: m.reference,
             plan: m.plan,
@@ -193,17 +282,15 @@ function markRefunded(u, paid, at) {
   paid.refunded = true
   paid.refundedAt = at
   delete paid.pending
+  if (paid.review && paid.review !== 'approved') return
   u.membership = null
-  for (const p of u.payments.filter((p) => !p.refunded).sort((a, b) => a.at - b.at)) {
-    const prev = u.membership
-    if (prev && !prev.end) continue
-    u.membership = {
-      plan: p.plan,
-      title: p.title,
-      start: p.at,
-      end: addMonths(Math.max(p.at, prev?.end || 0), p.months),
-      payment: p.id,
-    }
+  for (const p of u.payments
+    .filter((p) => !p.refunded && (!p.review || p.review === 'approved'))
+    .sort((a, b) => (a.approvedAt ?? a.at) - (b.approvedAt ?? b.at))) {
+    if (u.membership && u.cancelled >= u.membership.start && u.cancelled <= (p.approvedAt ?? p.at))
+      u.membership.end = Math.min(u.membership.end || Infinity, u.cancelled)
+    if (p.override) u.membership = { ...p.override }
+    else grant(u, p)
   }
   if (u.membership && u.cancelled >= u.membership.start)
     u.membership.end = Math.min(u.membership.end || Infinity, u.cancelled)

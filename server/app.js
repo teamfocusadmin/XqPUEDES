@@ -4,7 +4,21 @@ import express from 'express'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import { z } from 'zod'
-import { clientUser, premium, production, preview, env, hash, now, active, id } from './config.js'
+import {
+  token,
+  digest,
+  account,
+  remember,
+  clientUser,
+  premium,
+  production,
+  preview,
+  env,
+  hash,
+  now,
+  active,
+  id,
+} from './config.js'
 import { access, limit, checkOrigin, load, auth, admin } from './auth.js'
 import {
   seed,
@@ -14,9 +28,10 @@ import {
   organize,
   resources,
   upgradeResources,
+  defaults,
 } from './catalog.js'
 import { queue, deliver } from './mail.js'
-import { billing, sales, webhook } from './payments.js'
+import { billing, sales, webhook, decide } from './payments.js'
 import { coach } from './coach.js'
 import { media, streamReady, validateStream } from './media.js'
 import { fail } from './store.js'
@@ -24,7 +39,11 @@ export async function createApp(db, dev = false, provider = undefined) {
   await db.update('site', 'catalog', (c) => {
     if (!c) return seed
     const upgraded = upgradeResources(c)
-    if (c.settings.portrait) return upgraded ? c : null
+    if (c.settings.portrait) {
+      if (Object.keys(defaults).some((k) => !(k in c.settings)))
+        return { ...c, settings: { ...defaults, ...c.settings } }
+      return upgraded ? c : null
+    }
     const settings = { ...seed.settings, ...c.settings }
     if (settings.hero === '/img/portada.webp') settings.hero = seed.settings.hero
     if (settings.modeGym === '/img/1552249.webp') settings.modeGym = seed.settings.modeGym
@@ -127,6 +146,11 @@ export async function createApp(db, dev = false, provider = undefined) {
     const { join } = z.object({ join: z.boolean() }).parse(req.body)
     const u = await db.update('users', req.user._id, (v) => {
       premium(v)
+      if (v.programs.includes(pid) !== join)
+        remember(
+          v,
+          (join ? 'Inscripción en ' : 'Salida de ') + c.programs.find((p) => p.id === pid).title,
+        )
       v.programs = v.programs.filter((p) => p !== pid)
       v.enrollments ??= []
       if (join) {
@@ -166,6 +190,18 @@ export async function createApp(db, dev = false, provider = undefined) {
     })
     res.json(clientUser(u, req.key))
   })
+  if (preview)
+    app.post('/api/admin/trial', admin, limit(6), async (req, res) => {
+      const name = 'Prueba ' + token().slice(0, 6)
+      const email = name.toLowerCase().replace(' ', '-') + '@example.test'
+      const password = token().slice(0, 24)
+      const trial = account(email, name, await digest(password))
+      await db.update('users', hash(email), (prior) => {
+        if (prior) fail(409, 'Inténtalo nuevamente.')
+        return { ...trial, verified: true, demo: true, buyerDemo: true }
+      })
+      res.json({ email, password })
+    })
   app.get('/api/admin', editor, async (req, res) => {
     const catalog = await getCatalog(db)
     for (const workout of catalog.workouts) {
@@ -215,6 +251,15 @@ export async function createApp(db, dev = false, provider = undefined) {
         payments: u.payments,
         sessions: u.sessions.filter((s) => s.expires > now()).length,
         created: u.created,
+        decisions: u.decisions || [],
+        changes: u.changes || [],
+        place: u.place,
+        level: u.plan?.level,
+        days: u.plan?.days,
+        monthly: u.plan?.monthly,
+        programs: u.programs,
+        enrollments: u.enrollments || [],
+        completed: u.work.length,
       }
     })
     res.json({
@@ -223,6 +268,36 @@ export async function createApp(db, dev = false, provider = undefined) {
       events: (await db.read('audit', 'events'))?.entries || [],
       site: catalog,
     })
+  })
+  app.put('/api/admin/studio', admin, async (req, res) => {
+    const { version, settings, cards } = z
+      .object({
+        version: z.int().positive(),
+        settings: z.object({}).passthrough(),
+        cards: z
+          .array(
+            z.object({
+              type: z.enum(resources),
+              id,
+              title: z.string(),
+              description: z.string(),
+              image: z.string(),
+            }),
+          )
+          .max(100),
+      })
+      .parse(req.body)
+    await db.update('site', 'catalog', (c) => {
+      if (c.version !== version) fail(409, 'El catálogo cambió. Recarga antes de publicar.')
+      save(c, 'settings', settings)
+      for (const { type, ...patch } of cards) {
+        const current = c[type].find((r) => r.id === patch.id && r.published)
+        if (!current) fail(409, 'Ficha no disponible.')
+        save(c, type, { ...current, ...patch })
+      }
+      return c
+    })
+    res.json({ ok: true })
   })
   app.put('/api/admin/order/:type', editor, async (req, res) => {
     await db.update('site', 'catalog', (v) => organize(v, req.params.type, req.body))
@@ -237,6 +312,14 @@ export async function createApp(db, dev = false, provider = undefined) {
       return save(v, req.params.type, req.body)
     })
     res.json(req.user.admin ? site : { ok: true })
+  })
+  app.post('/api/admin/membership/:uid', admin, async (req, res) => {
+    const { plans } = await getCatalog(db)
+    const account = await db.update('users', id.parse(req.params.uid), (v) =>
+      decide(v, req.body, req.user._id, plans),
+    )
+    await deliver(db, account)
+    res.json({ ok: true })
   })
   app.post('/api/admin/users/:uid', admin, async (req, res) => {
     const action = z
@@ -258,6 +341,10 @@ export async function createApp(db, dev = false, provider = undefined) {
         if (action === 'extend' && (!active(v) || !v.membership.end))
           fail(409, 'Solo puedes ampliar un plan activo de duración limitada.')
         v.membership.end = action === 'extend' ? v.membership.end + 7 * 86400000 : now()
+      }
+      if (['extend', 'cancel'].includes(action)) {
+        const paid = v.payments.find((p) => p.id === v.membership.payment)
+        if (paid?.override) paid.override = { ...v.membership }
       }
       queue(v, action === 'extend' || action === 'cancel' ? 'changed' : 'security')
       return v

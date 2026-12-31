@@ -113,6 +113,10 @@ export async function examples(db) {
       start: at,
       end: addMonths(at, plan.months),
     }
+    if ([0, 2].includes(i)) {
+      u.payments[0].review = 'waiting'
+      u.membership = null
+    }
     if ([4, 12].includes(i)) {
       u.cancelled = at + day
       u.membership.end = u.cancelled

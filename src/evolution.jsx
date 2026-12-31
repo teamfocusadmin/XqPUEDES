@@ -1,5 +1,14 @@
 import React, { useState } from 'react'
-import { ArrowUpRight, Camera, Trash2, LockKeyhole, CalendarDays, Check } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpRight,
+  Camera,
+  Trash2,
+  LockKeyhole,
+  CalendarDays,
+  Check,
+} from 'lucide-react'
 import { api, useApp, useTask, Field, Button, Link, Modal, Chips, date, Empty } from './ui'
 const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const metrics = { kg: 'Peso', waist: 'Cintura', hip: 'Cadera', arm: 'Brazo' }
@@ -146,12 +155,18 @@ function Questionnaire({ close }) {
     </form>
   )
 }
-export function Personalize({ account = false }) {
+export function Personalize({
+  account = false,
+  cursor = new Date(),
+  pick = (cursor.getDay() + 6) % 7,
+  choose,
+  swipe,
+  jump,
+}) {
   const { user: u, catalog } = useApp()
   const [open, show] = useState(false)
-  const [pick, choose] = useState((new Date().getDay() + 6) % 7)
   const p = u.plan
-  const monday = new Date()
+  const monday = new Date(cursor)
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
   const dates = days.map((_, i) => {
     const d = new Date(monday)
@@ -159,7 +174,7 @@ export function Personalize({ account = false }) {
     return d.toLocaleDateString('sv-SE')
   })
   const today = new Date().toLocaleDateString('sv-SE')
-  const month = u.work.filter((w) => w.date.startsWith(today.slice(0, 7))).length
+  const month = u.work.filter((w) => w.date.startsWith(dates[pick].slice(0, 7))).length
   const week = u.work.filter((w) => dates.includes(w.date))
   const options = catalog.workouts.filter(
     (w) => w.place === u.place && (p?.level !== 'Principiante' || w.level === 'Principiante'),
@@ -199,7 +214,18 @@ export function Personalize({ account = false }) {
       )}
       {!account && p && (
         <>
-          <div className="week">
+          <div className="between week-nav">
+            <button aria-label="Retroceder una semana" onClick={() => jump(-1)}>
+              <ChevronLeft size={18} />
+            </button>
+            <b>
+              {cursor.toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </b>
+            <button aria-label="Avanzar una semana" onClick={() => jump(1)}>
+              <ChevronRight size={18} />
+            </button>
+          </div>
+          <div className="week" {...swipe}>
             {days.map((d, i) => (
               <button
                 key={d}
@@ -213,7 +239,17 @@ export function Personalize({ account = false }) {
               </button>
             ))}
           </div>
-          {u.private.limits ? (
+          {week.some((w) => w.date === dates[pick]) ? (
+            week
+              .filter((w) => w.date === dates[pick])
+              .map((w) => (
+                <p key={w.requestId}>
+                  Completado · {w.title} · {w.minutes} min
+                </p>
+              ))
+          ) : dates[pick] < today ? (
+            <p>Sin sesiones registradas</p>
+          ) : u.private.limits ? (
             <p className="info">
               Antes de elegir una rutina, revisa tus limitaciones con un profesional de salud.
             </p>

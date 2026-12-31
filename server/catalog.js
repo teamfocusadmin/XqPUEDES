@@ -3,6 +3,33 @@ import { id, line, photo } from './config.js'
 import { fail } from './store.js'
 const label = z.string().trim().min(2).max(90)
 const text = z.string().trim().min(5).max(8000)
+export const defaults = {
+  headlineTwo: 'La fuerza se construye.',
+  subtitleTwo: 'Encuentra un programa que crezca contigo.',
+  headlineThree: 'A tu ritmo, en tu espacio.',
+  subtitleThree: 'Haz de cada momento una oportunidad para moverte.',
+  modalities: 'Entrena a tu manera',
+  featuredTitle: 'Programas destacados',
+  workoutsTitle: 'Entrenamientos',
+  workoutsCopy: 'Elige dónde entrenar y cuánto tiempo dedicarte.',
+  programsTitle: 'Programas',
+  programsCopy: 'Elige un objetivo y sigue tu plan semana a semana.',
+  recipesTitle: 'Nutrición',
+  recipesCopy: 'Recetas sencillas e ideas para comer con variedad.',
+  habits: 'Hábitos y bienestar',
+  progressTitle: 'Mi progreso',
+  greeting: 'Hola',
+  progressDone: 'Hoy cumpliste. Tu evolución continúa.',
+  trainButton: 'Entrenar hoy',
+  awards: 'Mis logros',
+  chatTitle: 'Tu asistente',
+  chatCopy: 'Entrenamiento, nutrición y motivación.',
+  chatPrompt: '¿Cómo te sientes hoy?',
+  prompt1: 'Tengo poco tiempo',
+  prompt2: 'Quiero entrenar en casa',
+  prompt3: 'Dame una receta rápida',
+  prompt4: 'Necesito motivación',
+}
 const basics = {
   id,
   title: label,
@@ -76,6 +103,9 @@ export const schemas = {
     published: z.boolean(),
   }),
   settings: z.object({
+    ...Object.fromEntries(
+      Object.entries(defaults).map(([k, v]) => [k, z.string().trim().min(1).max(120).default(v)]),
+    ),
     slideTwo: photo,
     slideThree: photo,
     modeHome: photo,
@@ -534,6 +564,7 @@ export const seed = {
   ],
   coupons: [],
   settings: {
+    ...defaults,
     slideTwo: img(4753893),
     slideThree: img(3823039),
     modeHome: img(4056723),

@@ -73,10 +73,31 @@ const targets = [1, 5, 20, 50]
 
 export function Progress() {
   const { user, catalog: c } = useApp()
-  const [offset, move] = useState(0)
+  const [cursor, seek] = useState(() => new Date())
+  function jump(n, monthly = false) {
+    const next = new Date(cursor)
+    if (monthly) next.setMonth(next.getMonth() + n, 1)
+    else next.setDate(next.getDate() + 7 * n)
+    seek(next)
+  }
+  const touch = useRef(null)
+  function swipe(monthly = false) {
+    return {
+      onTouchStart: (e) => {
+        touch.current = e.touches.length === 1 ? e.touches[0] : null
+      },
+      onTouchEnd: (e) => {
+        if (!touch.current) return
+        const dx = e.changedTouches[0].clientX - touch.current.clientX,
+          dy = e.changedTouches[0].clientY - touch.current.clientY
+        touch.current = null
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) jump(dx < 0 ? 1 : -1, monthly)
+      },
+    }
+  }
   const work = user?.work || []
   const now = new Date(),
-    current = new Date(now.getFullYear(), now.getMonth() + offset, 1)
+    current = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
   const iso = (d) => d.toLocaleDateString('sv-SE')
   const days = new Set(work.map((w) => w.date))
   let streak = 0,
@@ -91,29 +112,38 @@ export function Progress() {
   const programs =
     user?.programs.map((pid) => c.programs.find((p) => p.id === pid)).filter(Boolean) || []
   const total = work.reduce((v, w) => v + w.minutes, 0)
+  const selected = (cursor.getDay() + 6) % 7
+  const choose = (i) => {
+    const next = new Date(cursor)
+    next.setDate(next.getDate() + i - selected)
+    seek(next)
+  }
   const week = Array.from({ length: 7 }, (_, i) => {
-    const date = new Date(now)
-    date.setDate(now.getDate() - 6 + i)
+    const date = new Date(cursor)
+    date.setDate(cursor.getDate() - selected + i)
     const key = iso(date)
     const sessions = work.filter((w) => w.date === key)
     return {
       key,
+      stamp: date.toLocaleDateString('es', { day: 'numeric', month: 'short' }),
       day: date.toLocaleDateString('es', { weekday: 'short' }),
       count: sessions.length,
       minutes: sessions.reduce((n, x) => n + x.minutes, 0),
     }
   })
-  const [selected, choose] = useState(6)
+
   const peak = Math.max(1, ...week.map((d) => d.minutes))
   const day = week[selected]
   return (
     <div className="wrap page">
       <Title
-        label="Mi progreso"
-        title={user ? 'Hola, ' + user.name.split(' ')[0] : 'Mi progreso'}
+        label={c.settings.progressTitle}
+        title={
+          user ? c.settings.greeting + ', ' + user.name.split(' ')[0] : c.settings.progressTitle
+        }
         copy={
           days.has(iso(now))
-            ? 'Hoy cumpliste. Tu evolución continúa.'
+            ? c.settings.progressDone
             : streak
               ? 'Ya llevas ' + streak + ' días. Sigue a tu ritmo.'
               : c.settings.encouragement
@@ -121,7 +151,7 @@ export function Progress() {
       >
         {user && (
           <Button className="coral" arrow to="/entrenamientos">
-            Entrenar hoy
+            {c.settings.trainButton}
           </Button>
         )}
       </Title>
@@ -142,11 +172,25 @@ export function Progress() {
               </div>
             ))}
           </div>
-          <div className="activity-chart">
+          <div className="activity-chart" {...swipe()}>
+            <div className="between week-nav">
+              <button aria-label="Semana anterior" onClick={() => jump(-1)}>
+                <ChevronLeft size={18} />
+              </button>
+              <button aria-label="Volver a hoy" onClick={() => seek(new Date())}>
+                Hoy
+              </button>
+              <button aria-label="Semana siguiente" onClick={() => jump(1)}>
+                <ChevronRight size={18} />
+              </button>
+            </div>
             <div className="between">
-              <span>Últimos 7 días</span>
+              <span>
+                {week[0].stamp} – {week[6].stamp} · {cursor.getFullYear()}
+              </span>
               <small aria-live="polite">
-                {day.minutes} min · {day.count} {day.count === 1 ? 'sesión' : 'sesiones'}
+                {day.stamp} · {day.minutes} min · {day.count}{' '}
+                {day.count === 1 ? 'sesión' : 'sesiones'}
               </small>
             </div>
             <div className="week-bars">
@@ -171,7 +215,13 @@ export function Progress() {
         </div>
         {user && (
           <>
-            <Personalize />
+            <Personalize
+              cursor={cursor}
+              pick={selected}
+              choose={choose}
+              swipe={swipe()}
+              jump={jump}
+            />
             <Evolution />
           </>
         )}
@@ -182,19 +232,15 @@ export function Progress() {
                 {current.toLocaleDateString('es', { month: 'long', year: 'numeric' })}
               </h3>
               <div className="row">
-                <button aria-label="Mes anterior" onClick={() => move(offset - 1)}>
+                <button aria-label="Mes anterior" onClick={() => jump(-1, true)}>
                   <ChevronLeft />
                 </button>
-                <button
-                  disabled={!offset}
-                  aria-label="Mes siguiente"
-                  onClick={() => move(offset + 1)}
-                >
+                <button aria-label="Mes siguiente" onClick={() => jump(1, true)}>
                   <ChevronRight />
                 </button>
               </div>
             </div>
-            <div className="calendar">
+            <div className="calendar" {...swipe(true)}>
               {'LMXJVSD'.split('').map((x) => (
                 <small key={x}>{x}</small>
               ))}
@@ -206,9 +252,17 @@ export function Progress() {
                 (_, i) => {
                   const t = month + '-' + two(i + 1)
                   return (
-                    <span key={t} className={days.has(t) ? 'done' : iso(now) === t ? 'today' : ''}>
+                    <button
+                      key={t}
+                      aria-label={t}
+                      aria-pressed={t === iso(cursor)}
+                      onClick={() =>
+                        seek(new Date(current.getFullYear(), current.getMonth(), i + 1))
+                      }
+                      className={days.has(t) ? 'done' : iso(now) === t ? 'today' : ''}
+                    >
                       {i + 1}
-                    </span>
+                    </button>
                   )
                 },
               )}
@@ -217,6 +271,20 @@ export function Progress() {
               {thisMonth.length} sesiones · {thisMonth.reduce((a, x) => a + x.minutes, 0)} min este
               mes
             </small>
+            <div aria-live="polite">
+              <b>{cursor.toLocaleDateString('es', { day: 'numeric', month: 'long' })}</b>
+              {day.count ? (
+                work
+                  .filter((w) => w.date === day.key)
+                  .map((w) => (
+                    <p key={w.requestId}>
+                      {w.title} · {w.minutes} min
+                    </p>
+                  ))
+              ) : (
+                <small>Sin sesiones registradas</small>
+              )}
+            </div>
           </section>
           <div className="stack">
             <section className="panel stack">
@@ -239,7 +307,7 @@ export function Progress() {
           </div>
         </div>
         <div className="block">
-          <h2>Mis logros</h2>
+          <h2>{c.settings.awards}</h2>
           <div className="badges">
             {awards.map((title, i) => {
               const goal = targets[i]
@@ -546,7 +614,11 @@ export function Chat({ compact = false }) {
   return (
     <div className={compact ? 'chat mini-chat' : 'wrap page chat'}>
       {!compact && (
-        <Title label="Chat IA" title="Tu asistente" copy="Entrenamiento, nutrición y motivación." />
+        <Title
+          label="Chat IA"
+          title={catalog.settings.chatTitle}
+          copy={catalog.settings.chatCopy}
+        />
       )}
       <Gate premium>
         <section className="panel stack">
@@ -587,20 +659,19 @@ export function Chat({ compact = false }) {
           )}
           <div className="conversation stack" role="log" aria-label="Mensajes">
             {!messages.length && !pending && (
-              <h3>Hola, {user?.name.split(' ')[0]}. ¿Cómo te sientes hoy?</h3>
+              <h3>
+                Hola, {user?.name.split(' ')[0]}. {catalog.settings.chatPrompt}
+              </h3>
             )}
             {!messages.length && !pending && (
               <div className="chips">
-                {[
-                  'Tengo poco tiempo',
-                  'Quiero entrenar en casa',
-                  'Dame una receta rápida',
-                  'Necesito motivación',
-                ].map((s) => (
-                  <button key={s} disabled={busy} onClick={() => ask(s)}>
-                    {s}
-                  </button>
-                ))}
+                {[1, 2, 3, 4]
+                  .map((i) => catalog.settings['prompt' + i])
+                  .map((s, i) => (
+                    <button key={i} disabled={busy} onClick={() => ask(s)}>
+                      {s}
+                    </button>
+                  ))}
               </div>
             )}
             {messages.map((m, i) => (

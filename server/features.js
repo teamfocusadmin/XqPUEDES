@@ -16,6 +16,7 @@ import {
   pass,
   matches,
   account,
+  remember,
 } from './config.js'
 import { health, seal, checkKey } from './private.js'
 import { getCatalog } from './catalog.js'
@@ -84,6 +85,18 @@ export function features(app, db) {
     if (!consent && (age || height || kg || limits))
       fail(400, 'Para guardar datos físicos debes autorizar su uso.')
     await save(req, res, (u) => {
+      remember(
+        u,
+        'Plan personal · ' +
+          level +
+          ' · ' +
+          place +
+          ' · ' +
+          days.length +
+          ' días por semana · ' +
+          monthly +
+          ' sesiones al mes',
+      )
       Object.assign(u, { goal, place, preferences, plan: { days, level, gear, monthly } })
       if (consent) {
         const h = health(u)

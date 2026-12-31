@@ -1,3 +1,5 @@
+import { Plans, Dossier, waiting, paymentLabel } from './subscriptions'
+import { Studio } from './studio'
 import { Resources, Publication } from './resources'
 import './admin.css'
 import { Reports, Refund } from './reports'
@@ -20,6 +22,7 @@ import {
 } from './ui'
 const menu = {
   reports: 'Resumen',
+  studio: 'Contenido',
   audit: 'Actividad',
   users: 'Usuarios',
   payments: 'Pagos',
@@ -32,6 +35,11 @@ const menu = {
   settings: 'Inicio y mensajes',
 }
 const actions = {
+  trial: 'Creación de cuenta de prueba',
+  studio: 'Publicación de páginas',
+  approve: 'Aprobación de pago',
+  reject: 'Rechazo de activación',
+  change: 'Cambio de plan',
   cancel: 'Finalizó una membresía',
   extend: 'Ampliación de membresía',
   editor: 'Acceso de edición',
@@ -416,7 +424,53 @@ function Editor({ type, item, site, done }) {
     </form>
   )
 }
-function Manage({ user, done }) {
+function Trial({ reload }) {
+  const { run, busy, error } = useTask()
+  const [value, set] = useState(null)
+  return (
+    <>
+      <Button
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            set(await api('admin/trial', {}))
+            await reload()
+          })
+        }
+      >
+        Crear cuenta de prueba
+      </Button>
+      {error && <p role="alert">{error}</p>}
+      {value && (
+        <Modal close={() => set(null)}>
+          <div className="stack">
+            <h3>Acceso de prueba</h3>
+            <p>
+              Guarda estos datos ahora. Abre una ventana privada, entra en Mi cuenta y elige una
+              membresía para simular el pago.
+            </p>
+            <Field
+              label="Correo de prueba"
+              value={value.email}
+              readOnly
+              onFocus={(e) => e.target.select()}
+            />
+            <Field
+              label="Contraseña temporal"
+              value={value.password}
+              readOnly
+              onFocus={(e) => e.target.select()}
+            />
+            <small>
+              La contraseña solo se muestra una vez. Esta cuenta no realiza cobros reales.
+            </small>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+function Manage({ user, done, data, showPayment }) {
   const { run, busy, error } = useTask()
   if (!user.uid)
     return (
@@ -450,6 +504,7 @@ function Manage({ user, done }) {
           {date(user.membership.start)} — {date(user.membership.end)}
         </p>
       )}
+      <Dossier user={user} done={done} data={data} showPayment={showPayment} />
       {!user.admin &&
         [
           [
@@ -483,7 +538,7 @@ function Manage({ user, done }) {
     </div>
   )
 }
-export default function Admin() {
+export default function Admin({ Header }) {
   const { refresh, notify, user, config } = useApp()
   const tabs = user.admin
     ? menu
@@ -496,9 +551,12 @@ export default function Admin() {
     [type, choose] = useState(user.admin ? 'reports' : 'workouts'),
     [item, edit] = useState(null),
     [q, search] = useState(''),
+    [unsaved, flag] = useState(false),
+    [plan, byPlan] = useState(''),
     [status, filter] = useState('Todos')
   const { run, error } = useTask()
   const reload = async () => set(await api('admin'))
+  const sync = useTask()
   useEffect(() => {
     run(reload)
   }, [])
@@ -515,10 +573,14 @@ export default function Admin() {
     )
   if (!data) return <Spinner />
   const { site } = data
-  function selectTab(key) {
+  function selectTab(key, value = 'Todos', pid = '') {
+    if (type === key && key === 'studio') return
+    if (unsaved && !confirm('¿Salir de Contenido y descartar los cambios sin publicar?')) return
+    flag(false)
+    byPlan(pid)
     choose(key)
     search('')
-    filter('Todos')
+    filter(value)
   }
   const users = data.users.filter((u) => !u.deleted)
   const payments = data.users
@@ -532,16 +594,25 @@ export default function Admin() {
         : type === 'settings'
           ? [site.settings]
           : site[type] || []
+  function matches(r) {
+    if (type === 'payments') return status === 'Todos' || paymentLabel(r) === status
+    if (type !== 'users') return true
+    if (plan && r.membership?.plan !== plan) return false
+    const paid = r.payments.filter((p) => !p.refunded)
+    return (
+      status === 'Todos' ||
+      (status === 'Activas' && r.active) ||
+      (status === 'Inactivas' && r.membership && !r.active) ||
+      (status === 'Sin plan' && !r.membership) ||
+      (status === 'Con actividad' && r.recent) ||
+      (status === 'Recompra' && paid.length > 1) ||
+      (status === 'Con baja' && r.cancelled && paid.length)
+    )
+  }
   const visible = rows.filter(
     (r) =>
-      (type !== 'users' ||
-        status === 'Todos' ||
-        (status === 'Activas'
-          ? r.active
-          : status === 'Vencidas'
-            ? r.membership && !r.active
-            : !r.membership)) &&
-      [r.name, r.email, r.code, r.title, r.headline]
+      matches(r) &&
+      [r.name, r.email, r.code, r.title, r.headline, r.id, r.membership?.title]
         .join(' ')
         .toLowerCase()
         .includes(q.toLowerCase()),
@@ -552,6 +623,7 @@ export default function Admin() {
         title="Administración"
         label={user.demo ? 'Demostración · Datos ficticios' : 'Panel privado'}
       />
+      {sync.error && <p role="alert">{sync.error}</p>}
       {config.temporary && (
         <small className="demo-notice">
           Demo temporal · Los cambios se pierden al reiniciar el servidor.
@@ -560,14 +632,18 @@ export default function Admin() {
       {user.admin && type === 'reports' && (
         <div className="grid metrics">
           {[
-            [users.length, 'Usuarios'],
-            [users.filter((u) => u.active).length, 'Membresías activas'],
-            [users.filter((u) => u.membership && !u.active).length, 'Membresías inactivas'],
-          ].map(([n, t]) => (
-            <div key={t} className="panel">
+            [users.length, 'Usuarios', 'Todos'],
+            [users.filter((u) => u.active).length, 'Membresías activas', 'Activas'],
+            [
+              users.filter((u) => u.membership && !u.active).length,
+              'Membresías inactivas',
+              'Inactivas',
+            ],
+          ].map(([n, t, f]) => (
+            <button className="panel" key={t} onClick={() => selectTab('users', f)}>
               <h2>{n}</h2>
-              <p>{t}</p>
-            </div>
+              <p>{t} ↗</p>
+            </button>
           ))}
         </div>
       )}
@@ -587,7 +663,16 @@ export default function Admin() {
         value={menu[type]}
         set={(value) => selectTab(Object.keys(tabs).find((key) => tabs[key] === value))}
       />
-      {types[type] ? (
+      {type === 'studio' ? (
+        <Studio flag={flag} key={site.version} Header={Header} site={site} done={done} />
+      ) : type === 'plans' ? (
+        <Plans
+          plans={site.plans}
+          users={users}
+          edit={edit}
+          open={(id) => selectTab('users', 'Todos', id)}
+        />
+      ) : types[type] ? (
         <Resources
           key={type}
           type={type}
@@ -598,7 +683,20 @@ export default function Admin() {
           done={done}
         />
       ) : type === 'reports' ? (
-        <Reports data={data} />
+        <>
+          <div className="row between quick-review">
+            <Button className="line" disabled={sync.busy} onClick={() => sync.run(reload)}>
+              Actualizar resumen
+            </Button>
+            <button className="inline" onClick={() => selectTab('payments', 'Por aprobar')}>
+              <b>{payments.filter(waiting).length}</b> Pagos por aprobar ↗
+            </button>
+            <Button className="line" onClick={() => selectTab('plans')}>
+              Suscriptores por plan
+            </Button>
+          </div>
+          <Reports data={data} selectTab={selectTab} />
+        </>
       ) : type === 'audit' ? (
         <div className="block">
           <h3>Acciones recientes</h3>
@@ -620,6 +718,11 @@ export default function Admin() {
       ) : (
         <>
           <div className="filters">
+            {['payments', 'users'].includes(type) && (
+              <Button className="line" disabled={sync.busy} onClick={() => sync.run(reload)}>
+                Actualizar lista
+              </Button>
+            )}
             <div className="search">
               <Search size={18} />
               <input
@@ -632,15 +735,56 @@ export default function Admin() {
             </div>
             {type === 'users' && (
               <select
+                aria-label="Tipo de plan"
+                value={plan}
+                onChange={(e) => byPlan(e.target.value)}
+              >
+                <option value="">Todos los planes</option>
+                {site.plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+            )}
+            {type === 'payments' && (
+              <select
+                aria-label="Estado del pago"
+                value={status}
+                onChange={(e) => filter(e.target.value)}
+              >
+                {[
+                  'Todos',
+                  'Por aprobar',
+                  'Aprobado',
+                  'No aprobado',
+                  'Devolución pendiente',
+                  'Reembolsado',
+                ].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            )}
+            {type === 'users' && (
+              <select
                 aria-label="Membresía"
                 value={status}
                 onChange={(e) => filter(e.target.value)}
               >
-                {['Todos', 'Activas', 'Vencidas', 'Sin plan'].map((o) => (
+                {[
+                  'Todos',
+                  'Activas',
+                  'Inactivas',
+                  'Sin plan',
+                  'Con actividad',
+                  'Recompra',
+                  'Con baja',
+                ].map((o) => (
                   <option key={o}>{o}</option>
                 ))}
               </select>
             )}
+            {type === 'users' && config.preview && <Trial reload={reload} />}
             {((type === 'users' && !config.preview) || empty[type]) && (
               <Button onClick={() => edit(empty[type] || {})}>
                 <Plus />
@@ -648,6 +792,12 @@ export default function Admin() {
               </Button>
             )}
           </div>
+          {['users', 'payments'].includes(type) && (
+            <small>
+              {visible.length} resultados · {status}
+              {plan ? ' · ' + site.plans.find((p) => p.id === plan)?.title : ''}
+            </small>
+          )}
           {visible.length ? (
             visible.map((r) => (
               <button
@@ -676,10 +826,7 @@ export default function Admin() {
                           ? 'Vencida'
                           : 'Sin plan'
                     : type === 'payments'
-                      ? date(r.at) +
-                        ' · ' +
-                        usd(r.amount / 100) +
-                        (r.refunded ? ' · Reembolsado' : r.pending ? ' · Pendiente' : '')
+                      ? date(r.at) + ' · ' + usd(r.amount / 100) + (' · ' + paymentLabel(r))
                       : r.published !== undefined
                         ? r.published
                           ? 'Publicado'
@@ -696,10 +843,10 @@ export default function Admin() {
       )}
       {item && (
         <Modal close={() => edit(null)}>
-          {type === 'payments' ? (
+          {type === 'payments' || item.amount !== undefined ? (
             <Refund item={item} done={done} />
           ) : type === 'users' ? (
-            <Manage user={item} done={done} />
+            <Manage user={item} done={done} data={data} showPayment={edit} />
           ) : (
             <Editor type={type} item={item} site={site} done={done} />
           )}

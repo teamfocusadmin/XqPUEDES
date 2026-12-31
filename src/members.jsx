@@ -343,6 +343,7 @@ function Checkout({ plan }) {
     [code, set] = useState(''),
     [total, sum] = useState(null)
   const { run, busy, error } = useTask()
+  const trial = config.preview && user.buyerDemo && !user.admin && !user.editor
   const current = user?.membership
   return (
     <div className="stack">
@@ -357,7 +358,7 @@ function Checkout({ plan }) {
       {current && user.active && current.end && (
         <p>
           Se conservará el tiempo restante. El límite de equipos del plan elegido se aplicará desde
-          la compra.
+          la aprobación.
         </p>
       )}
       <form
@@ -390,16 +391,28 @@ function Checkout({ plan }) {
       <Button
         className="coral"
         disabled={
-          !config.sales || busy || (!!code && total === null) || (user.active && !current?.end)
+          (!config.sales && !trial) ||
+          busy ||
+          (!!code && total === null) ||
+          (user.active && !current?.end)
         }
         onClick={() =>
-          run(async () => location.assign((await api('checkout', { plan: plan.id, code })).url))
+          run(async () => {
+            if (trial) {
+              await api('trial-payment', { plan: plan.id, code })
+              location.assign('/cuenta')
+            } else location.assign((await api('checkout', { plan: plan.id, code })).url)
+          })
         }
       >
         <LockKeyhole size={16} />
-        Continuar al pago
+        {trial ? 'Simular pago' : 'Continuar al pago'}
       </Button>
-      <small>El acceso se habilita al confirmar el pago con Stripe.</small>
+      <small>
+        {trial
+          ? 'Esta simulación quedará pendiente de aprobación en el panel.'
+          : 'El equipo revisará el pago confirmado por Stripe antes de activar tu membresía.'}
+      </small>
     </div>
   )
 }
@@ -417,11 +430,19 @@ export function Account() {
         clearInterval(poll)
         wait(false)
         go('/cuenta', true)
-        notify('Pago confirmado.')
+        notify('Pago recibido. Consulta el estado en Mi cuenta.')
       }
     }, 3000)
     return () => clearInterval(poll)
   }, [pending, !!user])
+  const reviewing = user?.payments.some((p) => p.review === 'waiting' && !p.refunded)
+  useEffect(() => {
+    if (!reviewing) return
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh().catch(() => {})
+    }, 12000)
+    return () => clearInterval(timer)
+  }, [reviewing])
   if (!user)
     return (
       <div className="wrap page sign-page">
@@ -471,11 +492,16 @@ export function Account() {
         </div>
       </Title>
       {error && <p role="alert">{error}</p>}
+      {reviewing && (
+        <p className="info">
+          Pago recibido. Tu compra está pendiente de aprobación por el equipo. No vuelvas a pagar.
+        </p>
+      )}
       <Personalize key={user.email} account />
       {pending && (
         <p className="info">
           Estamos comprobando tu pago. Consulta el estado de tu membresía y el historial antes de
-          repetir la compra.
+          repetir la aprobación.
         </p>
       )}
       <div className="columns">
@@ -584,7 +610,15 @@ export function Account() {
                   <div key={p.id} className="listrow">
                     <div>
                       {p.title} · {usd(p.amount / 100)}
-                      {p.refunded && ' · Reembolsado'}
+                      {p.refunded
+                        ? ' · Reembolsado'
+                        : p.pending
+                          ? ' · Devolución pendiente'
+                          : p.review === 'waiting'
+                            ? ' · En revisión'
+                            : p.review === 'rejected'
+                              ? ' · No aprobado. Contacta con soporte.'
+                              : ' · Aprobado'}
                       <small>{date(p.at)}</small>
                     </div>
                     {p.receipt && (
@@ -594,13 +628,15 @@ export function Account() {
                     )}
                   </div>
                 ))}
-                <Button
-                  className="line"
-                  onClick={() => run(async () => location.assign((await api('portal', {})).url))}
-                >
-                  <CreditCard />
-                  Gestionar método de pago
-                </Button>
+                {!user.demo && (
+                  <Button
+                    className="line"
+                    onClick={() => run(async () => location.assign((await api('portal', {})).url))}
+                  >
+                    <CreditCard />
+                    Gestionar método de pago
+                  </Button>
+                )}
               </>
             )}
           </section>

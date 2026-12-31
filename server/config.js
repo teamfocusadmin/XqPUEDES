@@ -135,8 +135,13 @@ export function clientUser(u, key) {
     drafts: u.drafts || [],
     editor: !!u.editor,
     demo: !!u.demo,
+    buyerDemo: preview && !!u.buyerDemo,
     sessions: u.sessions
       .filter((s) => s.expires > now())
       .map(({ id, label, since, key: k }) => ({ id, label, since, current: k === key })),
   }
+}
+
+export function remember(user, title) {
+  user.changes = [{ at: now(), title }, ...(user.changes || [])].slice(0, 100)
 }
