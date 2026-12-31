@@ -1,3 +1,4 @@
+import { Count } from './motion'
 import { Evolution, Personalize } from './evolution'
 import { Routine } from './routine'
 import React, { useState, useEffect, useRef } from 'react'
@@ -61,6 +62,9 @@ function ProgramProgress({ program: p, user }) {
     </Link>
   )
 }
+const awards = ['Primer paso', 'Evolutivo', 'Constante', 'Imparable']
+const targets = [1, 5, 20, 50]
+
 export function Progress() {
   const { user, catalog: c } = useApp()
   const [offset, move] = useState(0)
@@ -81,6 +85,21 @@ export function Progress() {
   const programs =
     user?.programs.map((pid) => c.programs.find((p) => p.id === pid)).filter(Boolean) || []
   const total = work.reduce((v, w) => v + w.minutes, 0)
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(now)
+    date.setDate(now.getDate() - 6 + i)
+    const key = iso(date)
+    const sessions = work.filter((w) => w.date === key)
+    return {
+      key,
+      day: date.toLocaleDateString('es', { weekday: 'short' }),
+      count: sessions.length,
+      minutes: sessions.reduce((n, x) => n + x.minutes, 0),
+    }
+  })
+  const [selected, choose] = useState(6)
+  const peak = Math.max(1, ...week.map((d) => d.minutes))
+  const day = week[selected]
   return (
     <div className="wrap page">
       <Title
@@ -101,18 +120,48 @@ export function Progress() {
         )}
       </Title>
       <Gate>
-        <div className="grid metrics">
-          {[
-            [Activity, work.length, 'Entrenamientos'],
-            [Flame, streak, 'Días consecutivos'],
-            [Clock3, Math.floor(total / 60) + ' h ' + (total % 60) + ' min', 'Tiempo entrenado'],
-          ].map(([Icon, n, t]) => (
-            <div className="panel" key={t}>
-              <Icon />
-              <h2>{n}</h2>
-              <p>{t}</p>
+        <div className="scoreboard">
+          <div className="totals">
+            {[
+              [Activity, work.length, 'Entrenamientos'],
+              [Flame, streak, 'Días consecutivos'],
+              [Clock3, total, 'Minutos entrenados'],
+            ].map(([Icon, n, label]) => (
+              <div className="total" key={label}>
+                <Icon size={21} />
+                <h2>
+                  <Count value={n} />
+                </h2>
+                <p>{label}</p>
+              </div>
+            ))}
+          </div>
+          <div className="activity-chart">
+            <div className="between">
+              <span>Últimos 7 días</span>
+              <small aria-live="polite">
+                {day.minutes} min · {day.count} {day.count === 1 ? 'sesión' : 'sesiones'}
+              </small>
             </div>
-          ))}
+            <div className="week-bars">
+              {week.map((d, i) => (
+                <button
+                  key={d.key}
+                  onClick={() => choose(i)}
+                  aria-pressed={i === selected}
+                  aria-label={d.key + ' · ' + d.minutes + ' minutos'}
+                >
+                  <i
+                    style={{
+                      height: Math.max(4, (d.minutes / peak) * 100) + '%',
+                      animationDelay: i * 52 + 'ms',
+                    }}
+                  />
+                  <span>{d.day}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
         {user && (
           <>
@@ -186,8 +235,8 @@ export function Progress() {
         <div className="block">
           <h2>Mis logros</h2>
           <div className="badges">
-            {['Primer paso', 'Evolutivo', 'Constante', 'Imparable'].map((title, i) => {
-              const goal = [1, 5, 20, 50][i]
+            {awards.map((title, i) => {
+              const goal = targets[i]
               return (
                 <div className={'panel stack ' + (work.length >= goal ? 'won' : '')} key={title}>
                   <Trophy />
@@ -346,17 +395,21 @@ export function Session({ id }) {
     e.preventDefault()
     const minutes = Number(e.target.minutes.value)
     run(async () => {
-      setUser(
-        await api('complete', {
-          workout: id,
-          minutes,
-          requestId: ticket.current,
-          zone: zone(),
-          sets: routine.current?.logs || [],
-        }),
-      )
+      const updated = await api('complete', {
+        workout: id,
+        minutes,
+        requestId: ticket.current,
+        zone: zone(),
+        sets: routine.current?.logs || [],
+      })
+      const earned = awards[targets.indexOf(updated.work.length)]
+      setUser(updated)
       go('/progreso')
-      notify('¡Hoy cumpliste! Sesión registrada.')
+      notify(
+        earned && updated.work.length > user.work.length
+          ? 'Hoy cumpliste. Insignia desbloqueada · ' + earned
+          : '¡Hoy cumpliste! Sesión registrada.',
+      )
     })
   }
   return (
@@ -433,31 +486,45 @@ export function Session({ id }) {
     </div>
   )
 }
-export function Chat() {
+export function Chat({ compact = false }) {
   const { user, config, catalog } = useApp()
+  const [pending, send] = useState('')
   const [messages, set] = useState([]),
     [query, type] = useState(''),
     [consent, allow] = useState(false)
   const { busy, error, run } = useTask()
   const end = useRef()
   useEffect(() => {
-    if (messages.length) end.current?.scrollIntoView({ block: 'nearest' })
-  }, [messages])
+    if ((messages.length || pending) && end.current) {
+      const list = end.current.parentElement
+      list.scrollTop = list.scrollHeight
+    }
+  }, [messages, pending])
   function ask(input) {
     if (!input.trim()) return
     run(async () => {
       type('')
-      const reply = await api('chat', {
-        input,
-        consent,
-        history: messages.slice(-4).map((m) => m.input),
-      })
-      set([...messages, { input, ...reply }])
+      send(input)
+      try {
+        const reply = await api('chat', {
+          input,
+          consent,
+          history: messages.slice(-4).map((m) => m.input),
+        })
+        set([...messages, { input, ...reply }])
+      } catch (error) {
+        type((current) => current || input)
+        throw error
+      } finally {
+        send('')
+      }
     })
   }
   return (
-    <div className="wrap page chat">
-      <Title label="Chat IA" title="Tu asistente" copy="Entrenamiento, nutrición y motivación." />
+    <div className={compact ? 'chat mini-chat' : 'wrap page chat'}>
+      {!compact && (
+        <Title label="Chat IA" title="Tu asistente" copy="Entrenamiento, nutrición y motivación." />
+      )}
       <Gate premium>
         <section className="panel stack">
           <div className="row between">
@@ -480,6 +547,7 @@ export function Chat() {
             <label className="check">
               <input
                 type="checkbox"
+                disabled={busy}
                 checked={consent}
                 onChange={(e) => {
                   allow(e.target.checked)
@@ -494,9 +562,11 @@ export function Chat() {
               Guía local basada en el catálogo. La conexión con IA aún no está habilitada.
             </small>
           )}
-          <div className="conversation stack">
-            <h3>Hola, {user?.name.split(' ')[0]}. ¿Cómo te sientes hoy?</h3>
-            {!messages.length && (
+          <div className="conversation stack" role="log" aria-label="Mensajes">
+            {!messages.length && !pending && (
+              <h3>Hola, {user?.name.split(' ')[0]}. ¿Cómo te sientes hoy?</h3>
+            )}
+            {!messages.length && !pending && (
               <div className="chips">
                 {[
                   'Tengo poco tiempo',
@@ -528,7 +598,14 @@ export function Chat() {
                 </div>
               </React.Fragment>
             ))}
-            {busy && <Spinner />}
+            {pending && <p className="bubble mine">{pending}</p>}
+            {busy && (
+              <span role="status" className="typing" aria-label="Preparando respuesta">
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
             <div ref={end} />
           </div>
           {error && <p role="alert">{error}</p>}

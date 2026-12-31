@@ -5,7 +5,10 @@ import { api, AppContext, useApp, Link, Modal, Logo, Spinner, types, Empty } fro
 import { Home, Explore, Detail } from './catalog'
 import { Auth, Account, Memberships } from './members'
 import { Progress, Chat, Session } from './personal'
+import { flushSync } from 'react-dom'
+import { Assistant, reduced, scrollBehavior } from './motion'
 import './style.css'
+import './motion.css'
 const Admin = lazy(() => import('./admin'))
 const links = [
   ['/', 'Inicio'],
@@ -19,9 +22,16 @@ function Header() {
   const { path, user } = useApp()
   const [open, toggle] = useState(false)
   const home = path === '/'
+  const [compact, shrink] = useState(false)
+  useEffect(() => {
+    const update = () => shrink(window.scrollY > 72)
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [])
   return (
     <header
-      className={home ? 'overlay' : ''}
+      className={(home ? 'overlay ' : '') + (compact ? 'compact' : '')}
       onKeyDown={(e) => {
         if (e.key === 'Escape') toggle(false)
       }}
@@ -83,7 +93,7 @@ function Footer() {
           <button
             className="circle"
             aria-label="Volver arriba"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            onClick={() => window.scrollTo({ top: 0, behavior: scrollBehavior() })}
           >
             <ChevronUp />
           </button>
@@ -189,10 +199,25 @@ function App() {
   }
   const setUser = (user) => set((s) => ({ ...s, user }))
   function go(url, replace = false) {
-    open(null)
-    history[replace ? 'replaceState' : 'pushState']({}, '', url)
-    change(location.pathname + location.search)
-    window.scrollTo(0, 0)
+    const navigate = () => {
+      open(null)
+      history[replace ? 'replaceState' : 'pushState']({}, '', url)
+      change(location.pathname + location.search)
+    }
+    if (
+      !document.startViewTransition ||
+      reduced() ||
+      document.querySelector('dialog[open]') ||
+      url === route
+    ) {
+      navigate()
+      window.scrollTo(0, 0)
+      return
+    }
+    document.startViewTransition(() => {
+      flushSync(navigate)
+      window.scrollTo(0, 0)
+    })
   }
   function login(mode = 'login', after) {
     open({ mode, after })
@@ -238,6 +263,9 @@ function App() {
         </Suspense>
       </main>
       <Footer />
+      <Assistant key={path + '|' + (state.user?.email || '')}>
+        <Chat compact />
+      </Assistant>
       {auth && (
         <Modal close={() => open(null)}>
           <Auth {...auth} close={() => open(null)} />

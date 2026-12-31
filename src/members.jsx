@@ -1,3 +1,4 @@
+import { RevealGrid } from './motion'
 import { Personalize, Privacy } from './evolution'
 import React, { useState, useEffect } from 'react'
 import {
@@ -229,10 +230,13 @@ export function Memberships() {
         title="Elige tu compromiso"
         copy="Todos los planes incluyen el catálogo completo. Tú decides el tiempo que quieres dedicarte."
       />
-      <div className="grid prices">
+      <RevealGrid className="prices">
         {catalog.plans.map((p) => (
           <article key={p.id} className="panel plan">
             <div className={'pass ' + p.id}>
+              <span aria-hidden="true" className="pass-mark">
+                #
+              </span>
               <Logo />
               <div>
                 <small>{p.months ? p.months + ' MESES' : 'PAGO ÚNICO'}</small>
@@ -258,7 +262,7 @@ export function Memberships() {
               arrow
               disabled={user?.active && !user.membership.end}
               onClick={() => pick(p)}
-              className={p.id === 'constante' ? 'coral' : ''}
+              className={p.id === 'imparable' ? 'coral' : ''}
             >
               {user?.active && !user.membership.end
                 ? 'Acceso activo'
@@ -268,7 +272,7 @@ export function Memberships() {
             </Button>
           </article>
         ))}
-      </div>
+      </RevealGrid>
       <div className="trust">
         <ShieldCheck />{' '}
         {config.sales

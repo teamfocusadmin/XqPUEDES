@@ -1,3 +1,4 @@
+import { RevealGrid, scrollBehavior } from './motion'
 import React, { useState, useEffect } from 'react'
 import {
   ArrowRight,
@@ -61,6 +62,9 @@ function Hero() {
     user,
   } = useApp()
   const [idx, slide] = useState(0)
+  const [film, watch] = useState(null)
+  const touch = React.useRef(null)
+  const clips = ['casa', 'gimnasio', 'exterior']
   const slides = [
     [s.hero, s.headline, s.subtitle],
     [s.slideTwo, 'La fuerza se construye.', 'Encuentra un programa que crezca contigo.'],
@@ -70,12 +74,40 @@ function Hero() {
       'Haz de cada momento una oportunidad para moverte.',
     ],
   ]
-  const [image, title, subtitle] = slides[idx]
+  const [, title, subtitle] = slides[idx]
   return (
-    <section className={'hero h' + idx} aria-label="Presentación">
-      <img key={image} className="cover" src={image} fetchPriority="high" alt="" />
+    <section
+      className={'hero h' + idx}
+      aria-label="Presentación"
+      onTouchStart={(e) => {
+        touch.current =
+          e.touches.length === 1 && film === null && !e.target.closest('button,a,dialog')
+            ? e.touches[0]
+            : null
+      }}
+      onTouchEnd={(e) => {
+        if (!touch.current) return
+        const dx = e.changedTouches[0].clientX - touch.current.clientX
+        const dy = e.changedTouches[0].clientY - touch.current.clientY
+        touch.current = null
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6)
+          slide((idx + (dx < 0 ? 1 : 2)) % 3)
+      }}
+    >
+      {slides.map(([url], i) => (
+        <img
+          key={i}
+          className={'cover scene scene-' + i + (idx === i ? ' showing' : '')}
+          src={url}
+          fetchPriority={idx === i ? 'high' : 'low'}
+          alt=""
+        />
+      ))}
       <div className="hero-copy" key={idx} aria-live="polite">
-        <span className="eyebrow">Entrena con {s.trainer}</span>
+        <span className="eyebrow">
+          <i aria-hidden="true" />
+          Entrena con {s.trainer}
+        </span>
         <h1>{title}</h1>
         <p>{subtitle}</p>
         <div className="row hero-buttons">
@@ -93,6 +125,7 @@ function Hero() {
           <div>
             {slides.map((_, i) => (
               <button
+                aria-pressed={i === idx}
                 className={i === idx ? 'on' : ''}
                 key={i}
                 onClick={() => slide(i)}
@@ -106,12 +139,22 @@ function Hero() {
           className="down"
           aria-label="Descubrir modalidades"
           onClick={() =>
-            document.querySelector('#modalidades').scrollIntoView({ behavior: 'smooth' })
+            document.querySelector('#modalidades').scrollIntoView({ behavior: scrollBehavior() })
           }
         >
           <ArrowDown size={22} />
         </button>
-        <div className="row">
+        <button
+          className="film-link"
+          onClick={() => watch(0)}
+          aria-label="Ver avance de las modalidades"
+        >
+          <span>
+            <Play size={15} fill="currentColor" />
+          </span>
+          <b>Ver avance</b>
+        </button>
+        <div className="row hero-arrows">
           <button
             className="circle"
             aria-label="Portada anterior"
@@ -128,6 +171,34 @@ function Hero() {
           </button>
         </div>
       </div>
+      {film !== null && (
+        <Modal close={() => watch(null)}>
+          <div className="stack preview-reel">
+            <small className="tag">Avance · {film + 1} / 3</small>
+            <h2>Entrena a tu manera</h2>
+            <video
+              key={film}
+              controls
+              muted
+              autoPlay
+              playsInline
+              src={'/avances/' + clips[film] + '.mp4'}
+              onEnded={() => {
+                if (film < 2) watch(film + 1)
+              }}
+            />
+            <Chips
+              options={places}
+              value={places[film]}
+              set={(v) => watch(places.indexOf(v))}
+              label="Modalidades"
+            />
+            <Button to={'/entrenamientos?lugar=' + encodeURIComponent(places[film])} arrow>
+              Ver entrenamientos
+            </Button>
+          </div>
+        </Modal>
+      )}
     </section>
   )
 }
@@ -157,7 +228,7 @@ export function Home() {
               Ver entrenamientos <ArrowUpRight size={19} />
             </Link>
           </div>
-          <div className="grid modes">
+          <RevealGrid className="modes">
             {modes.map(([title, Icon, img], i) => (
               <Link
                 to={'/entrenamientos?lugar=' + encodeURIComponent(places[i])}
@@ -174,7 +245,7 @@ export function Home() {
                 </div>
               </Link>
             ))}
-          </div>
+          </RevealGrid>
         </section>
         <section className="manifesto">
           <img src={c.settings.portrait} alt={c.settings.trainer} loading="lazy" />
@@ -238,7 +309,7 @@ export function Grid({ items, type }) {
   const { user } = useApp()
   if (!items.length) return <Empty>No hay resultados con estos filtros.</Empty>
   return (
-    <div className="grid">
+    <RevealGrid>
       {items.map((item) => (
         <Link key={item.id} className="card" to={pathOf(type, item.id)}>
           <div className="card-img">
@@ -284,7 +355,7 @@ export function Grid({ items, type }) {
           </div>
         </Link>
       ))}
-    </div>
+    </RevealGrid>
   )
 }
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')

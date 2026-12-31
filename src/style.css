@@ -351,7 +351,7 @@ nav a.current:after {
 .hero {
   position: relative;
   isolation: isolate;
-  background-color: #16373a;
+  background-color: #181a1d;
   min-height: 600px;
   height: clamp(600px, 74svh, 820px);
   color: white;
@@ -360,7 +360,6 @@ nav a.current:after {
 }
 .hero > .cover {
   object-position: 50% 38%;
-  animation: fade 0.6s;
 }
 .hero:before,
 .mode:before,
@@ -380,7 +379,7 @@ nav a.current:after {
 }
 .hero-copy {
   text-align: center;
-  animation: rise 0.6s ease both;
+
   padding-top: 48px;
   width: 95%;
   display: flex;
@@ -522,11 +521,11 @@ nav a.current:after {
 }
 .mode img,
 .card img {
-  transition: transform 0.65s;
+  transition: transform 0.42s ease;
 }
 .mode:hover img,
 .card:hover img {
-  transform: scale(1.045);
+  transform: scale(1.03);
 }
 .iconDisk {
   background: #18181b45;
@@ -630,7 +629,6 @@ footer a:hover {
 }
 .page {
   padding-top: 66px;
-  animation: rise 0.35s ease;
 }
 .page-title {
   align-items: end;
@@ -1068,7 +1066,7 @@ input[type='checkbox'] {
   justify-content: space-between;
   box-shadow: 0 2px 2px #0000000d;
 }
-.pass.constante {
+.pass.imparable {
   background:
     radial-gradient(
       ellipse 80% 155% at 104% 1%,
@@ -1087,7 +1085,7 @@ input[type='checkbox'] {
 .pass.evolutivo small {
   color: var(--ink);
 }
-.pass.constante .logo span {
+.pass.imparable .logo span {
   color: white;
 }
 .pass .logo {
@@ -1757,7 +1755,7 @@ video {
   .hero.h0 {
     background: #0c0e0f;
   }
-  .hero.h0 > .cover {
+  .hero > .scene-0 {
     top: -10%;
     mask-image: linear-gradient(black 85%, transparent);
   }
@@ -1800,7 +1798,7 @@ video {
   .hero-copy h1 {
     font-size: 42px;
   }
-  .hero.h0 > .cover {
+  .hero > .scene-0 {
     top: -13%;
   }
 }
@@ -1840,7 +1838,7 @@ progress {
 .hero.h0 {
   background: #151719;
 }
-.hero.h0 > .cover {
+.hero > .scene-0 {
   width: 64%;
   left: auto;
   object-position: center top;
@@ -1883,12 +1881,12 @@ progress {
   .hero.h0 p {
     max-width: 310px;
   }
-  .hero.h0 > .cover {
+  .hero > .scene-0 {
     width: 67%;
   }
 }
 @media (max-width: 740px) {
-  .hero.h0 > .cover {
+  .hero > .scene-0 {
     width: 100%;
     top: 32px;
     height: calc(100% - 32px);

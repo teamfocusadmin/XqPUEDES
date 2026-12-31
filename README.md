@@ -112,6 +112,10 @@ Ejecuta los comandos desde un entorno privado con las escrituras detenidas y la 
 
 ## Diseño
 
+### Versión 2 · Rama `frontend-v2`
+
+La portada admite deslizamiento horizontal y tiene un avance de las tres modalidades. La navegación se compacta al bajar. Las tarjetas aparecen al entrar en pantalla y el pase Imparable lleva el degradado coral. En **Mi progreso**, pulsa uno de los siete días para consultar sus sesiones y minutos. El asistente flotante conserva la conversación al cerrar y reabrir en la misma página. El movimiento respeta la preferencia del sistema de reducir animaciones. La demo de esta rama tiene su propia memoria temporal y credenciales independientes.
+
 Fotografía cinematográfica, navegación flotante, blanco, carbón y coral `#fc5f2b`. Inter Tight e IBM Plex Mono alojadas en el sitio. El coral destaca las acciones principales. La cabecera y las imágenes de modalidades se sustituyen en **Administración → Inicio y mensajes**. Las fotos de portada, gimnasio, filosofía y acceso corresponden al book de Allyson Ariza.
 
 La imagen de la corredora en los programas es una imagen generada. Las demás fotografías son provisionales de [Pexels](https://www.pexels.com/license/), identificables por el nombre numérico de cada archivo. Los avances sin audio de `public/avances/` combinan clips de Pexels 6286157, 6286164, 4753950, 4754032, 3195395, 7876574 y 7877140. Sustituir por material propio autorizado antes de la campaña. Las licencias de paquetes y fuentes se reúnen en `dist/licencias.txt` al compilar.
