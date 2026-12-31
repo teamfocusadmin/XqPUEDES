@@ -365,11 +365,10 @@ function Editor({ type, item, site, done }) {
                   placeholder="Opcional · 32 caracteres"
                 />
               )}
-              <label className="btn line">
+              <label className="btn line upload">
                 <Upload size={17} />
                 Subir {k === 'video' ? 'vídeo' : 'imagen'}
                 <input
-                  hidden
                   disabled={busy}
                   type="file"
                   accept={k === 'video' ? 'video/*' : 'image/jpeg,image/png,image/webp'}
@@ -516,6 +515,11 @@ export default function Admin() {
     )
   if (!data) return <Spinner />
   const { site } = data
+  function selectTab(key) {
+    choose(key)
+    search('')
+    filter('Todos')
+  }
   const users = data.users.filter((u) => !u.deleted)
   const payments = data.users
     .flatMap((u) => u.payments.map((p) => ({ ...p, email: u.email, uid: u.uid })))
@@ -567,15 +571,21 @@ export default function Admin() {
           ))}
         </div>
       )}
+      <label className="admin-section">
+        Sección
+        <select value={type} onChange={(e) => selectTab(e.target.value)}>
+          {Object.entries(tabs).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
       <Chips
         label="Secciones de administración"
         options={Object.values(tabs)}
         value={menu[type]}
-        set={(v) => {
-          choose(Object.keys(tabs).find((k) => tabs[k] === v))
-          search('')
-          filter('Todos')
-        }}
+        set={(value) => selectTab(Object.keys(tabs).find((key) => tabs[key] === value))}
       />
       {types[type] ? (
         <Resources
