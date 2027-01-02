@@ -31,7 +31,7 @@ import {
   defaults,
 } from './catalog.js'
 import { queue, deliver } from './mail.js'
-import { billing, sales, webhook, decide } from './payments.js'
+import { billing, contact, sales, webhook, decide } from './payments.js'
 import { coach } from './coach.js'
 import { media, streamReady, validateStream } from './media.js'
 import { fail } from './store.js'
@@ -106,7 +106,7 @@ export async function createApp(db, dev = false, provider = undefined) {
   auditTrail(app, db)
   features(app, db)
   access(db, app)
-  billing(app, db, auth)
+  billing(app, db, auth, admin)
   media(app, db)
   coach(app, db)
   app.get('/api/state', async (req, res) =>
@@ -120,6 +120,8 @@ export async function createApp(db, dev = false, provider = undefined) {
         ai: !!env.OPENAI_API_KEY,
         stream: streamReady(),
         support: env.SUPPORT_EMAIL,
+        contact: await contact(db),
+        manualSales: !preview && env.SALES_ENABLED === 'true',
       },
     }),
   )

@@ -117,7 +117,90 @@ export function decide(u, data, actor, plans) {
   })
   return u
 }
-export function billing(app, db, auth) {
+const contactSchema = z.object({
+  name: z.string().trim().min(2).max(65),
+  email: z.string().trim().email().max(180),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+[1-9]\d{7,14}$/),
+  paypal: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((value) => {
+      if (!value || z.string().email().safeParse(value).success) return true
+      return /^https:\/\/(?:www\.)?(?:paypal\.me\/[a-z0-9_-]+|paypal\.com\/(?:paypalme|ncp\/payment)\/[a-z0-9_-]+)\/?$/i.test(
+        value,
+      )
+    }, 'Indica un correo PayPal o un enlace de pago oficial.'),
+})
+export async function contact(db) {
+  const saved = await db.read('site', 'contact')
+  return saved
+    ? contactSchema.parse(saved)
+    : {
+        name: 'Allyson',
+        email: env.SUPPORT_EMAIL || 'teamfocusadmin@gmail.com',
+        phone: '+50768262059',
+        paypal: '',
+      }
+}
+export function billing(app, db, auth, admin) {
+  app.put('/api/admin/contact', admin, async (req, res) => {
+    const details = contactSchema.parse(req.body)
+    await db.update('site', 'contact', () => details)
+    res.json({ ok: true })
+  })
+  app.post('/api/payment-report', auth, async (req, res) => {
+    const data = z
+      .object({
+        plan: id,
+        code: z.string().trim().max(25),
+        amount: z.number().int().positive(),
+        method: z.enum(['PayPal', 'Contacto directo']),
+        receiptNumber: z
+          .string()
+          .trim()
+          .min(4)
+          .max(60)
+          .regex(/^[a-zA-Z0-9._-]+$/),
+      })
+      .parse(req.body)
+    if (!preview && env.SALES_ENABLED !== 'true')
+      fail(403, 'Las ventas todavía no están habilitadas.')
+    const q = quote(await getCatalog(db), data.plan, data.code)
+    if (q.amount !== data.amount)
+      fail(409, 'El importe cambió. Actualiza la página y revisa el total.')
+    const reference = token()
+    await db.update('users', req.user._id, (u) => {
+      if (!u.verified || u.disabled || u.admin || u.editor || (preview && !u.buyerDemo))
+        fail(403, 'Usa una cuenta de comprador habilitada.')
+      if (
+        (active(u) && !u.membership.end) ||
+        u.payments.some((p) => p.review === 'waiting' && !p.refunded)
+      )
+        fail(409, 'Revisa tu membresía y tus pagos pendientes.')
+      if (
+        u.payments.some(
+          (p) =>
+            p.method === data.method &&
+            p.receiptNumber?.toUpperCase() === data.receiptNumber.toUpperCase() &&
+            p.review !== 'rejected',
+        )
+      )
+        fail(409, 'Esta referencia ya está registrada.')
+      return recordPayment(u, {
+        ...q,
+        method: data.method,
+        receiptNumber: data.receiptNumber,
+        reference,
+        id: (preview ? 'demo-' : 'manual-') + reference,
+        at: now(),
+      })
+    })
+    res.json({ reference })
+  })
   app.post('/api/quote', auth, async (req, res) => {
     const { plan, code } = z.object({ plan: id, code: z.string().trim().max(25) }).parse(req.body)
     res.json(quote(await getCatalog(db), plan, code))

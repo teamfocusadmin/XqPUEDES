@@ -26,6 +26,7 @@ const menu = {
   audit: 'Actividad',
   users: 'Usuarios',
   payments: 'Pagos',
+  contact: 'Pagos y soporte',
   plans: 'Membresías',
   coupons: 'Promociones',
   workouts: 'Entrenamientos',
@@ -363,6 +364,12 @@ function Editor({ type, item, site, done }) {
           return (
             <div key={k} className="stack">
               <b>{images[k]}</b>
+              {k === 'video' && (
+                <small>
+                  Sube un archivo de hasta 200 MB o pega el ID privado de Cloudflare Stream. La
+                  carga requiere conectar el servicio. Guarda la ficha al terminar.
+                </small>
+              )}
               {k !== 'video' ? (
                 <img className="preview" src={draft[k]} alt="Vista previa" />
               ) : (
@@ -538,6 +545,58 @@ function Manage({ user, done, data, showPayment }) {
     </div>
   )
 }
+function ContactSettings({ config, done }) {
+  const { busy, run, error } = useTask()
+  const c = config.contact
+  return (
+    <form
+      className="panel stack prose"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const data = Object.fromEntries(new FormData(e.currentTarget))
+        run(async () => {
+          await api('admin/contact', data, 'PUT')
+          await done('Datos de pago y soporte actualizados')
+        })
+      }}
+    >
+      <h2>Pagos y soporte</h2>
+      <p>
+        Estos datos se muestran en Membresías y Soporte. Comprueba el destino de PayPal antes de
+        publicarlo.
+      </p>
+      <Field label="Nombre de contacto" name="name" defaultValue={c.name} required maxLength={65} />
+      <Field label="Correo de soporte" type="email" name="email" defaultValue={c.email} required />
+      <Field
+        label="WhatsApp con prefijo internacional"
+        name="phone"
+        type="tel"
+        placeholder="+50768262059"
+        defaultValue={c.phone}
+        required
+        pattern="[+][1-9][0-9]{7,14}"
+      />
+      <Field
+        label="Correo de PayPal o enlace de pago oficial"
+        name="paypal"
+        defaultValue={c.paypal}
+        placeholder="https://paypal.me/usuario"
+      />
+      <small>
+        Si lo dejas vacío, el cliente podrá solicitar los datos de PayPal por contacto directo. Solo
+        publica el correo o enlace de cobro.
+      </small>
+      {config.temporary && (
+        <p className="info">
+          En esta demostración los cambios se pierden al reiniciar el servidor. Los pagos se
+          simulan.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <Button disabled={busy}>Guardar datos</Button>
+    </form>
+  )
+}
 export default function Admin({ Header }) {
   const { refresh, notify, user, config } = useApp()
   const tabs = user.admin
@@ -598,7 +657,7 @@ export default function Admin({ Header }) {
     if (type === 'payments') return status === 'Todos' || paymentLabel(r) === status
     if (type !== 'users') return true
     if (plan && r.membership?.plan !== plan) return false
-    const paid = r.payments.filter((p) => !p.refunded)
+    const paid = r.payments.filter((p) => !p.refunded && (!p.method || p.review === 'approved'))
     return (
       status === 'Todos' ||
       (status === 'Activas' && r.active) ||
@@ -612,7 +671,7 @@ export default function Admin({ Header }) {
   const visible = rows.filter(
     (r) =>
       matches(r) &&
-      [r.name, r.email, r.code, r.title, r.headline, r.id, r.membership?.title]
+      [r.name, r.email, r.code, r.title, r.headline, r.id, r.receiptNumber, r.membership?.title]
         .join(' ')
         .toLowerCase()
         .includes(q.toLowerCase()),
@@ -663,7 +722,9 @@ export default function Admin({ Header }) {
         value={menu[type]}
         set={(value) => selectTab(Object.keys(tabs).find((key) => tabs[key] === value))}
       />
-      {type === 'studio' ? (
+      {type === 'contact' ? (
+        <ContactSettings config={config} done={done} />
+      ) : type === 'studio' ? (
         <Studio flag={flag} key={site.version} Header={Header} site={site} done={done} />
       ) : type === 'plans' ? (
         <Plans
@@ -826,7 +887,9 @@ export default function Admin({ Header }) {
                           ? 'Vencida'
                           : 'Sin plan'
                     : type === 'payments'
-                      ? date(r.at) + ' · ' + usd(r.amount / 100) + (' · ' + paymentLabel(r))
+                      ? [date(r.at), r.method, usd(r.amount / 100), paymentLabel(r)]
+                          .filter(Boolean)
+                          .join(' · ')
                       : r.published !== undefined
                         ? r.published
                           ? 'Publicado'

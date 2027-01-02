@@ -28,7 +28,7 @@ const templates = {
     'Detectamos un acceso desde otro navegador o un cambio de seguridad. Revisa tus equipos y cambia la contraseña si no lo reconoces.',
   ],
   received: [
-    'Pago recibido',
+    'Pago en revisión',
     'El equipo revisará el pago antes de activar tu membresía. No necesitas volver a pagar.',
   ],
   rejected: [

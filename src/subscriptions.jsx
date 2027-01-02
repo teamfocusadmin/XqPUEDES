@@ -76,8 +76,22 @@ export function Review({ item, done }) {
         {paymentLabel(item)}
       </div>
       <small>
-        {item.id.startsWith('demo-') ? 'Pago simulado' : 'Cobro confirmado por Stripe'} · {item.id}
+        {item.method
+          ? (item.id.startsWith('demo-') ? 'Simulación · ' : '') + item.method
+          : item.id.startsWith('demo-')
+            ? 'Pago simulado'
+            : 'Cobro confirmado por Stripe'}{' '}
+        · {item.id}
       </small>
+      {item.method && (
+        <div className="info">
+          <b>Referencia declarada · {item.receiptNumber}</b>
+          <p>
+            Comprueba la referencia y el importe en la cuenta receptora antes de aprobar. Verifica
+            que el mismo pago no se haya utilizado para otra cuenta.
+          </p>
+        </div>
+      )}
       {item.receipt && (
         <a className="text-link" href={item.receipt} target="_blank" rel="noreferrer">
           Abrir recibo
@@ -132,7 +146,11 @@ export function Dossier({ user: u, data, done, showPayment }) {
       {
         at: p.at,
         title:
-          (p.id.startsWith('demo-') ? 'Pago simulado' : 'Cobro verificado') +
+          (p.method
+            ? 'Pago informado por ' + p.method
+            : p.id.startsWith('demo-')
+              ? 'Pago simulado'
+              : 'Cobro verificado') +
           ' · ' +
           p.title +
           ' · ' +

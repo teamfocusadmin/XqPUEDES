@@ -1,3 +1,4 @@
+import { ContactLinks } from './contact'
 import React, { useState, useEffect, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Menu, X, UserRound, Sparkles, ArrowUpRight, ChevronUp } from 'lucide-react'
@@ -107,7 +108,7 @@ function Footer() {
           <Link to="/membresias">Membresías</Link>
           <Link to="/cuenta">Mi cuenta</Link>
           {(user?.admin || user?.editor) && <Link to="/admin">Administración</Link>}
-          {config.support && <a href={'mailto:' + config.support}>Soporte</a>}
+          <Link to="/soporte">Soporte</Link>
         </div>
         <div className="row between copyright">
           <span>
@@ -128,6 +129,18 @@ function Page() {
   if (['programas', 'nutricion', 'entrenamientos'].includes(section))
     return <Explore type={type || 'recipes'} />
   if (section === 'membresias') return <Memberships />
+  if (section === 'soporte')
+    return (
+      <article className="page wrap prose">
+        <small className="tag">Soporte</small>
+        <h1>Contacta con {config.contact.name}</h1>
+        <p>
+          Consulta sobre tu cuenta, coordina un pago o pregunta por la revisión de tu membresía.
+          Para consultar un pago, indica el plan y la referencia.
+        </p>
+        <ContactLinks />
+      </article>
+    )
   if (section === 'cuenta') return <Account />
   if (section === 'progreso') return <Progress />
   if (section === 'chat') return <Chat />
@@ -142,7 +155,7 @@ function Page() {
         <p>
           Guardamos los datos que proporcionas en tu perfil, tus accesos, compras y registros de
           actividad para ofrecerte el servicio. Usamos una cookie de sesión necesaria. Los pagos se
-          gestionan mediante Stripe. No almacenamos los números de tarjeta.
+          coordinan por PayPal o por contacto directo. No almacenamos los números de tarjeta.
         </p>
         <h3>Datos físicos opcionales</h3>
         <p>
@@ -171,8 +184,8 @@ function Page() {
           Las membresías tienen renovación manual. El material es para uso personal y no se permite
           su descarga ni redistribución.
         </p>
-        {config.support && (
-          <a href={'mailto:' + config.support}>
+        {config.contact.email && (
+          <a href={'mailto:' + config.contact.email}>
             Contacto y solicitudes sobre datos <ArrowUpRight />
           </a>
         )}

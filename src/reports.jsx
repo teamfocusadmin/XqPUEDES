@@ -7,7 +7,9 @@ export function Reports({ data, selectTab }) {
   const users = data.users.filter((u) => !u.deleted)
   const [range, setRange] = useState('Meses')
   const { busy, error, run } = useTask()
-  const payments = data.users.flatMap((u) => u.payments.map((p) => ({ ...p, name: u.name })))
+  const payments = data.users
+    .flatMap((u) => u.payments.map((p) => ({ ...p, name: u.name })))
+    .filter((p) => !p.method || p.review === 'approved')
   const time = new Date()
   const code = (t) =>
     new Date(t).toISOString().slice(0, range === 'Días' ? 10 : range === 'Meses' ? 7 : 4)
@@ -45,8 +47,13 @@ export function Reports({ data, selectTab }) {
   const min = Math.min(0, ...series.map((s) => s.total))
   const span = Math.max(1, Math.max(0, ...series.map((s) => s.total)) - min)
   const zero = (-min / span) * 100
-  const paid = users.filter((u) => u.payments.some((p) => !p.refunded))
-  const repeats = paid.filter((u) => u.payments.filter((p) => !p.refunded).length > 1)
+  const paid = users.filter((u) =>
+    u.payments.some((p) => !p.refunded && (!p.method || p.review === 'approved')),
+  )
+  const repeats = paid.filter(
+    (u) =>
+      u.payments.filter((p) => !p.refunded && (!p.method || p.review === 'approved')).length > 1,
+  )
   const cancelled = paid.filter((u) => u.cancelled)
   const recent = users.filter((u) => u.recent).length
   const top = Object.entries(popularity)
@@ -203,7 +210,7 @@ export function Refund({ item, done }) {
       </p>
       <h3>{usd(item.amount / 100)}</h3>
       <Review item={item} done={done} />
-      {item.refunded || item.pending ? null : (
+      {item.refunded || item.pending || item.id.startsWith('manual-') ? null : (
         <Button
           disabled={busy}
           onClick={() => {

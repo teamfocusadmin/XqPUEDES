@@ -19,6 +19,7 @@ import {
   clientUser,
   production,
   preview,
+  isTeamAccount,
   line,
   base,
 } from './config.js'
@@ -68,7 +69,7 @@ export const load = (db) => async (req, res, next) => {
         ? undefined
         : { avatar: 0, password: 0, verification: 0, reset: 0 },
     )
-    if (session(req, u)) {
+    if (session(req, u) && (!u.teamPreview || isTeamAccount(u))) {
       const c = await db.read('site', 'catalog', { plans: 1 })
       const max = active(u) ? c.plans.find((p) => p.id === u.membership.plan)?.devices || 1 : 2
       if (
@@ -165,7 +166,11 @@ export function access(db, app) {
       .parse(req.body)
     const uid = hash(data.email),
       v = await db.read('users', uid)
-    if (!(await matches(data.password, v?.password)) || v.disabled)
+    if (
+      !(await matches(data.password, v?.password)) ||
+      v.disabled ||
+      (v.teamPreview && !isTeamAccount(v))
+    )
       fail(401, 'Los datos de acceso no son correctos.')
     if (!v.verified) fail(403, 'Verifica primero tu correo electrónico.')
     const requires =
@@ -195,7 +200,10 @@ export function access(db, app) {
         fail(401, 'Vuelve a iniciar sesión.')
       invalidCode = false
       if (requires && preview) {
-        const totp = new TOTP({ secret: Secret.fromBase32(process.env.PREVIEW_TOTP_SECRET) })
+        const key = isTeamAccount(w)
+          ? process.env.PREVIEW_TEAM_TOTP_SECRET
+          : process.env.PREVIEW_TOTP_SECRET
+        const totp = new TOTP({ secret: Secret.fromBase32(key) })
         const timestamp = now()
         const delta = totp.validate({ token: data.otp, timestamp, window: 1 })
         const step = Math.floor(timestamp / 30000) + delta

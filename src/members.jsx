@@ -1,9 +1,9 @@
+import { ContactLinks } from './contact'
 import { RevealGrid } from './motion'
 import { Personalize, Privacy } from './evolution'
 import React, { useState, useEffect } from 'react'
 import {
   ArrowRight,
-  ShieldCheck,
   Check,
   CreditCard,
   MonitorSmartphone,
@@ -13,6 +13,8 @@ import {
   Camera,
   Mail,
   LockKeyhole,
+  Eye,
+  EyeOff,
 } from 'lucide-react'
 import {
   useApp,
@@ -80,9 +82,11 @@ export function Auth({ mode = 'login', value, after, close, admin = false }) {
     [email, setEmail] = useState(''),
     [sent, message] = useState(''),
     [replace, setReplace] = useState(false),
+    [showPassword, togglePassword] = useState(false),
     [unverified, retry] = useState(false)
   const { run, error, setError, busy } = useTask()
   function show(next) {
+    togglePassword(false)
     ask(false)
     change(next)
     setError('')
@@ -98,6 +102,7 @@ export function Auth({ mode = 'login', value, after, close, admin = false }) {
         try {
           const u = await api('auth/login', { ...data, replace })
           if (u.challenge) {
+            togglePassword(false)
             ask(true)
             message(
               u.authenticator
@@ -197,18 +202,30 @@ export function Auth({ mode = 'login', value, after, close, admin = false }) {
         />
       )}
       {['login', 'register', 'reset', 'verification'].includes(step) && (
-        <Field
-          label="Contraseña"
-          type="password"
-          name="password"
-          minLength={10}
-          maxLength={128}
-          autoComplete={
-            ['login', 'verification'].includes(step) ? 'current-password' : 'new-password'
-          }
-          placeholder="Mínimo 10 caracteres"
-          required
-        />
+        <>
+          <Field
+            label="Contraseña"
+            type={showPassword ? 'text' : 'password'}
+            name="password"
+            minLength={10}
+            maxLength={128}
+            autoComplete={
+              ['login', 'verification'].includes(step) ? 'current-password' : 'new-password'
+            }
+            placeholder="Mínimo 10 caracteres"
+            required
+          />
+          <button
+            className="text-link password-visibility"
+            type="button"
+            aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+            aria-pressed={showPassword}
+            onClick={() => togglePassword((visible) => !visible)}
+          >
+            {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            {showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+          </button>
+        </>
       )}
       {!config.preview && !otp && step === 'login' && (
         <button className="text-link" type="button" onClick={() => show('forgot')}>
@@ -324,12 +341,18 @@ export function Memberships() {
           </article>
         ))}
       </RevealGrid>
-      <div className="trust">
-        <ShieldCheck />{' '}
-        {config.sales
-          ? 'Pago seguro con Stripe · Renovación manual'
-          : 'Precios provisionales en USD · Ventas aún no habilitadas'}
-      </div>
+      <section className="panel stack block">
+        <h3>PayPal o contacto directo</h3>
+        <p>
+          El pago queda en revisión. Tu membresía se activa cuando {config.contact.name} confirma el
+          importe y aprueba tu solicitud.
+        </p>
+        {config.contact.paypal && (
+          <p style={{ overflowWrap: 'anywhere' }}>PayPal · {config.contact.paypal}</p>
+        )}
+        {config.preview && <small>Demostración con pagos simulados. No envíes dinero.</small>}
+        <ContactLinks message="Hola, quiero consultar las opciones de pago de #XqPUEDES." />
+      </section>
       {plan && (
         <Modal close={() => select(null)}>
           <Checkout plan={plan} />
@@ -344,6 +367,20 @@ function Checkout({ plan }) {
     [total, sum] = useState(null)
   const { run, busy, error } = useTask()
   const trial = config.preview && user.buyerDemo && !user.admin && !user.editor
+  const [method, choose] = useState('PayPal')
+  const [receiptNumber, receipt] = useState('')
+  const { contact } = config
+  const amount = Math.round((total ?? plan.price) * 100)
+  const message =
+    'Hola, quiero coordinar el pago de ' +
+    plan.title +
+    ' por ' +
+    usd(amount / 100) +
+    ' mediante ' +
+    method +
+    '.'
+  const canReport = !user.admin && !user.editor && (config.manualSales || trial)
+  const waiting = user.payments.some((p) => p.review === 'waiting' && !p.refunded)
   const current = user?.membership
   return (
     <div className="stack">
@@ -382,37 +419,105 @@ function Checkout({ plan }) {
         </Button>
       </form>
       <h3>Total · {usd(total ?? plan.price)}</h3>
-      {!config.sales && (
-        <p className="info">
-          Las ventas todavía no están habilitadas. No se realizará ningún cobro.
-        </p>
+      <p className="info">
+        Pagar no activa tu membresía automáticamente. {contact.name} comprobará el pago y decidirá
+        cuándo activar el acceso. Consulta el estado en Mi cuenta.
+      </p>
+      {waiting ? (
+        <Link to="/cuenta">Ya tienes un pago en revisión. Ver mi cuenta</Link>
+      ) : (
+        <>
+          <div className="chips" role="group" aria-label="Método de pago">
+            {['PayPal', 'Contacto directo'].map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={method === m}
+                className={method === m ? 'selected' : ''}
+                onClick={() => {
+                  choose(m)
+                  receipt('')
+                }}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          {config.preview && (
+            <small>Demostración. Usa solo referencias ficticias y no envíes dinero.</small>
+          )}
+          {method === 'PayPal' && contact.paypal ? (
+            <div className="stack">
+              <b>Cuenta de PayPal</b>
+              {contact.paypal.startsWith('https://') && config.manualSales ? (
+                <a
+                  className="btn line"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={contact.paypal}
+                >
+                  Abrir PayPal
+                </a>
+              ) : (
+                <span style={{ overflowWrap: 'anywhere' }}>{contact.paypal}</span>
+              )}
+            </div>
+          ) : (
+            <>
+              <p>
+                {method === 'PayPal' ? 'Solicita los datos de PayPal a ' : 'Coordina tu pago con '}
+                {contact.name}.
+              </p>
+              <ContactLinks message={message} />
+            </>
+          )}
+          {canReport && (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault()
+                run(async () => {
+                  await api('payment-report', {
+                    plan: plan.id,
+                    method,
+                    code,
+                    amount,
+                    receiptNumber: receiptNumber || (trial ? crypto.randomUUID() : ''),
+                  })
+                  location.assign('/cuenta')
+                })
+              }}
+            >
+              <Field
+                label={
+                  config.preview
+                    ? 'Referencia de prueba (opcional)'
+                    : 'Referencia del pago realizado'
+                }
+                required={!trial}
+                minLength={4}
+                maxLength={60}
+                value={receiptNumber}
+                onChange={(e) => receipt(e.target.value)}
+                placeholder="Letras y números del comprobante"
+              />
+              <Button disabled={busy || (!!code && total === null)} className="coral">
+                {trial ? 'Simular pago' : 'Enviar pago a revisión'}
+              </Button>
+            </form>
+          )}
+          {!config.preview && !config.manualSales && (
+            <small>Las ventas todavía no están habilitadas.</small>
+          )}
+          {!canReport && config.preview && (
+            <small>
+              Para probar el envío usa una cuenta de prueba creada desde Administración, en
+              Usuarios.
+            </small>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </>
       )}
-      {error && <p role="alert">{error}</p>}
-      <Button
-        className="coral"
-        disabled={
-          (!config.sales && !trial) ||
-          busy ||
-          (!!code && total === null) ||
-          (user.active && !current?.end)
-        }
-        onClick={() =>
-          run(async () => {
-            if (trial) {
-              await api('trial-payment', { plan: plan.id, code })
-              location.assign('/cuenta')
-            } else location.assign((await api('checkout', { plan: plan.id, code })).url)
-          })
-        }
-      >
-        <LockKeyhole size={16} />
-        {trial ? 'Simular pago' : 'Continuar al pago'}
-      </Button>
-      <small>
-        {trial
-          ? 'Esta simulación quedará pendiente de aprobación en el panel.'
-          : 'El equipo revisará el pago confirmado por Stripe antes de activar tu membresía.'}
-      </small>
     </div>
   )
 }
@@ -494,7 +599,8 @@ export function Account() {
       {error && <p role="alert">{error}</p>}
       {reviewing && (
         <p className="info">
-          Pago recibido. Tu compra está pendiente de aprobación por el equipo. No vuelvas a pagar.
+          Pago recibido para revisión. La administración debe aprobarlo para activar tu membresía.
+          No vuelvas a pagar.
         </p>
       )}
       <Personalize key={user.email} account />
@@ -601,7 +707,10 @@ export function Account() {
             <Button disabled={busy}>Guardar cambios</Button>
           </form>
           <section className="panel stack">
-            <h3>Historial de pagos</h3>
+            <div className="row between">
+              <h3>Historial de pagos</h3>
+              <Link to="/soporte">Soporte</Link>
+            </div>
             {!user.payments.length ? (
               <Empty>Aún no tienes pagos.</Empty>
             ) : (
@@ -620,6 +729,11 @@ export function Account() {
                               ? ' · No aprobado. Contacta con soporte.'
                               : ' · Aprobado'}
                       <small>{date(p.at)}</small>
+                      {p.method && (
+                        <small style={{ overflowWrap: 'anywhere' }}>
+                          {p.method} · {p.receiptNumber}
+                        </small>
+                      )}
                     </div>
                     {p.receipt && (
                       <a href={p.receipt} target="_blank" rel="noreferrer">
@@ -628,7 +742,7 @@ export function Account() {
                     )}
                   </div>
                 ))}
-                {!user.demo && (
+                {!user.demo && user.payments.some((p) => p.id.startsWith('pi_')) && (
                   <Button
                     className="line"
                     onClick={() => run(async () => location.assign((await api('portal', {})).url))}
