@@ -1,6 +1,6 @@
 import { chromium } from 'playwright-core'
 import { Secret, TOTP } from 'otpauth'
-import { randomUUID, scryptSync } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 const env = process.env
 for (const key of Object.keys(env))
@@ -10,14 +10,6 @@ for (const key of Object.keys(env))
     )
   )
     delete env[key]
-const teamPassword = randomUUID()
-const salt = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '')
-const teamHash = scryptSync(teamPassword, salt, 64, {
-  N: 32768,
-  r: 8,
-  p: 3,
-  maxmem: 64 * 1024 * 1024,
-}).toString('hex')
 Object.assign(env, {
   NODE_ENV: 'test',
   PREVIEW_MODE: 'true',
@@ -27,9 +19,6 @@ Object.assign(env, {
   PREVIEW_MEMBER_PASSWORD: randomUUID(),
   PREVIEW_TOTP_SECRET: new Secret({ size: 20 }).base32,
   PREVIEW_STORAGE: 'memory',
-  PREVIEW_TEAM_EMAIL: 'team@example.test',
-  PREVIEW_TEAM_PASSWORD_HASH: salt + ':' + teamHash,
-  PREVIEW_TEAM_TOTP_SECRET: new Secret({ size: 20 }).base32,
 })
 const { createApp } = await import('../server/app.js')
 const { openStore } = await import('../server/store.js')
@@ -62,16 +51,6 @@ try {
     await page.fill('[name=password]', pass)
     await click(page, 'Entrar')
   }
-  const team = await browser.newPage()
-  await team.goto(base + '/cuenta')
-  await login(team, env.PREVIEW_TEAM_EMAIL, teamPassword)
-  await team.locator('[name=otp]').waitFor()
-  assert.equal((await (await team.request.get(base + '/api/state')).json()).user, null)
-  await team.fill('[name=otp]', new TOTP({ secret: env.PREVIEW_TEAM_TOTP_SECRET }).generate())
-  await click(team, 'Verificar y entrar')
-  await team.getByRole('link', { name: 'Administración', exact: true }).first().click()
-  await team.getByRole('button', { name: 'Usuarios', exact: true }).first().waitFor()
-  await team.close()
   await p.goto(base + '/admin')
   await login(p, env.PREVIEW_ADMIN_EMAIL, env.PREVIEW_ADMIN_PASSWORD)
   await p.fill('[name=otp]', new TOTP({ secret: env.PREVIEW_TOTP_SECRET }).generate())

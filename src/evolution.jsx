@@ -517,7 +517,7 @@ export function Privacy() {
           Retirar consentimiento y borrar datos físicos
         </button>
       )}
-      <Link to="/privacidad">Consultar el uso de mis datos ↗</Link>
+      <Link to="/privacidad">Consultar el uso de mis datos</Link>
       {!user.admin && !user.editor && (
         <button className="text-link" onClick={() => show(true)}>
           Eliminar mi cuenta

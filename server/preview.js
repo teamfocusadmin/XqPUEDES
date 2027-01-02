@@ -1,4 +1,4 @@
-import { account, digest, env, hash, matches, now, teamEmail, isTeamAccount } from './config.js'
+import { account, digest, env, hash, matches, now } from './config.js'
 import { fitness, examples } from './samples.js'
 
 export async function preparePreview(db) {
@@ -7,24 +7,6 @@ export async function preparePreview(db) {
     [false, env.PREVIEW_MEMBER_EMAIL, env.PREVIEW_MEMBER_PASSWORD],
   ]
   await examples(db)
-  if (teamEmail) {
-    const password = env.PREVIEW_TEAM_PASSWORD_HASH
-    await db.update('users', hash(teamEmail), (prior) => {
-      if (prior) {
-        if (!isTeamAccount(prior)) throw Error('El correo del equipo pertenece a otra cuenta.')
-        if (prior.password === password) return
-        return { ...prior, password, sessions: [] }
-      }
-      return {
-        ...account(teamEmail, 'Team Focus', password),
-        demo: true,
-        teamPreview: true,
-        verified: true,
-        admin: true,
-        membership: { plan: 'imparable', title: 'Imparable · demo', start: now(), end: null },
-      }
-    })
-  }
   for (const [admin, email, password] of profiles) {
     const uid = hash(email)
     const current = await db.read('users', uid)
