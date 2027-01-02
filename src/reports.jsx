@@ -182,7 +182,7 @@ export function Reports({ data, selectTab }) {
           >
             <small>{t}</small>
             <h3>{n}</h3>
-            <small>{s} ↗</small>
+            <small>{s}</small>
           </button>
         ))}
       </div>

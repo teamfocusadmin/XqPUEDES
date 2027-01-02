@@ -642,7 +642,7 @@ export default function Admin({ Header }) {
           ].map(([n, t, f]) => (
             <button className="panel" key={t} onClick={() => selectTab('users', f)}>
               <h2>{n}</h2>
-              <p>{t} ↗</p>
+              <p>{t}</p>
             </button>
           ))}
         </div>
@@ -689,7 +689,7 @@ export default function Admin({ Header }) {
               Actualizar resumen
             </Button>
             <button className="inline" onClick={() => selectTab('payments', 'Por aprobar')}>
-              <b>{payments.filter(waiting).length}</b> Pagos por aprobar ↗
+              <b>{payments.filter(waiting).length}</b> Pagos por aprobar
             </button>
             <Button className="line" onClick={() => selectTab('plans')}>
               Suscriptores por plan

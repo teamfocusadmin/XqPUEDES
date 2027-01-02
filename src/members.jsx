@@ -623,7 +623,7 @@ export function Account() {
                     </div>
                     {p.receipt && (
                       <a href={p.receipt} target="_blank" rel="noreferrer">
-                        Recibo ↗
+                        Recibo
                       </a>
                     )}
                   </div>
