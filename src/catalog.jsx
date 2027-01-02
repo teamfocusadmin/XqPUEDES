@@ -1,3 +1,4 @@
+import { Materials } from './materials'
 import { RevealGrid, scrollBehavior } from './motion'
 import React, { useState, useEffect } from 'react'
 import {
@@ -643,6 +644,7 @@ export function Detail({ type, id }) {
                 : 'Cómo empezar'}
           </h2>
           <p>{detail.instructions}</p>
+          <Materials items={detail.materials} />
           {detail.advice && <p className="info">{detail.advice}</p>}
         </div>
       )}

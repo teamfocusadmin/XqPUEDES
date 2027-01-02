@@ -69,6 +69,7 @@ export async function createApp(db, dev = false, provider = undefined) {
               mediaSrc: ["'self'", 'blob:', ...cdn],
               workerSrc: ["'self'", 'blob:'],
               connectSrc: ["'self'", ...cdn, 'https://upload.cloudflarestream.com'],
+              frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://www.canva.com'],
               frameAncestors: ["'none'"],
               upgradeInsecureRequests: production ? [] : null,
             },
@@ -137,6 +138,7 @@ export async function createApp(db, dev = false, provider = undefined) {
       instructions,
       ingredients,
       advice: item.advice,
+      materials: item.materials,
       sessions: item.sessions,
       blocks: type === 'workouts' ? intervals(item) : undefined,
     })

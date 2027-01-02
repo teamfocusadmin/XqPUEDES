@@ -14,6 +14,8 @@ export async function migrateCatalog(source, destination) {
   for (const type of Object.keys(schemas)) {
     for (const row of [site[type]].flat()) {
       const data = schemas[type].parse(row)
+      for (const m of data.materials || [])
+        if (m.href.startsWith('/api/materials/')) images.add(m.href.split('/').pop())
       for (const value of Object.values(data)) {
         if (typeof value === 'string' && /^\/api\/images\/[a-f0-9]{64}$/.test(value))
           images.add(value.split('/').pop())
@@ -25,7 +27,9 @@ export async function migrateCatalog(source, destination) {
     if (!image?.data) throw Error('Falta una imagen de origen.')
     await destination.update('images', key, (current) => {
       if (current && current.data !== image.data) throw Error('Imagen distinta en el destino.')
-      return current ? null : { data: image.data }
+      return current
+        ? null
+        : { data: image.data, ...(image.material && { material: image.material }) }
     })
     if ((await destination.read('images', key))?.data !== image.data)
       throw Error('No se pudo verificar una imagen.')

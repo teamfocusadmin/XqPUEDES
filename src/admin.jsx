@@ -1,3 +1,4 @@
+import { MaterialEditor } from './materials'
 import { Plans, Dossier, waiting, paymentLabel } from './subscriptions'
 import { Studio } from './studio'
 import { Resources, Publication } from './resources'
@@ -423,6 +424,9 @@ function Editor({ type, item, site, done }) {
           />
         )
       })}
+      {['workouts', 'programs'].includes(type) && (
+        <MaterialEditor items={draft.materials} update={update} busy={busy} run={run} />
+      )}
       {type === 'workouts' && <BlockEditor draft={draft} update={update} />}
       {error && <p role="alert">{error}</p>}
       <Button disabled={busy} className="coral">

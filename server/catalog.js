@@ -1,3 +1,4 @@
+import { materialLink } from '../src/materialLink.js'
 import { z } from 'zod'
 import { id, line, photo } from './config.js'
 import { fail } from './store.js'
@@ -40,9 +41,26 @@ const basics = {
   featured: z.boolean().default(false),
   instructions: text,
 }
+const materials = z
+  .array(
+    z
+      .object({
+        title: z.string().trim().min(1).max(100),
+        type: z.enum(['PDF', 'Imagen', 'Canva', 'YouTube']),
+        href: z.string().max(500),
+      })
+      .refine((m) =>
+        ['PDF', 'Imagen'].includes(m.type)
+          ? /^\/api\/materials\/[a-f0-9]{64}$/.test(m.href)
+          : materialLink(m.href)?.type === m.type,
+      ),
+  )
+  .max(10)
+  .optional()
 export const schemas = {
   workouts: z.object({
     ...basics,
+    materials,
     blocks: z
       .array(
         z.object({
@@ -68,6 +86,7 @@ export const schemas = {
   }),
   programs: z.object({
     ...basics,
+    materials,
     category: label,
     level: label,
     weeks: z.number().int().min(1).max(52),
@@ -633,7 +652,7 @@ export function publicCatalog(c, member = false) {
   for (const type of ['workouts', 'recipes', 'programs', 'articles', 'plans']) {
     out[type] = c[type]
       .filter((row) => row.published)
-      .map(({ video, blocks, instructions, ingredients, advice, sessions, ...row }) => ({
+      .map(({ video, materials, blocks, instructions, ingredients, advice, sessions, ...row }) => ({
         ...row,
         ...(!row.premium && { instructions, ingredients }),
         ...(sessions && {

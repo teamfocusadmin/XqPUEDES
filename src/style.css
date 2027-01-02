@@ -2195,3 +2195,9 @@ progress {
 .contact-links a {
   max-width: 100%;
 }
+
+.material-view {margin-top:12px; min-width:0}
+.material-view iframe,.material-view img {width:100%; max-width:100%; border:0; border-radius:12px; background:#f4f4f5}
+.material-view iframe {aspect-ratio:16/9}
+.material-view iframe.document-view {height:min(65vh,620px);aspect-ratio:auto}
+.material-view img {max-height:65vh;object-fit:contain}

@@ -4,7 +4,7 @@ export const AppContext = createContext(null)
 export const useApp = () => useContext(AppContext)
 export async function api(path, data, method) {
   const file = data instanceof File
-  if (file && file.size > 6 * 1024 * 1024) throw Error('La imagen admite hasta 6 MB.')
+  if (file && file.size > 6 * 1024 * 1024) throw Error('El archivo admite hasta 6 MB.')
   const r = await fetch('/api/' + path, {
     method: method || (data ? 'POST' : 'GET'),
     headers: {

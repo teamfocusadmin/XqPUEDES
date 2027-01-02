@@ -34,6 +34,57 @@ export async function validateStream(uid) {
   if (!record.requireSignedURLs) fail(409, 'Activa las URL firmadas del vídeo antes de vincularlo.')
 }
 export function media(app, db) {
+  app.post(
+    '/api/admin/material',
+    editor,
+    limit(15),
+    express.raw({
+      type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
+      limit: '6mb',
+    }),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body)) fail(400, 'Elige un PDF o una imagen JPG, PNG o WebP.')
+      const pdf = !!req.is('application/pdf')
+      let file = req.body
+      if (pdf) {
+        if (file.subarray(0, 5).toString() !== '%PDF-' || !file.subarray(-2048).includes('%%EOF'))
+          fail(400, 'El PDF está incompleto o no es válido.')
+      } else {
+        try {
+          file = await sharp(file, { limitInputPixels: 32000000 })
+            .rotate()
+            .resize(1920, 1920, { fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: 88 })
+            .toBuffer()
+        } catch {
+          fail(400, 'No se pudo leer la imagen.')
+        }
+      }
+      const key = token()
+      const type = pdf ? 'PDF' : 'Imagen'
+      await db.update('images', key, () => ({ material: type, data: file.toString('base64') }))
+      res.json({ type, href: '/api/materials/' + key })
+    },
+  )
+  app.get('/api/materials/:key', async (req, res) => {
+    if (!/^[a-f0-9]{64}$/.test(req.params.key)) fail(404, 'Material no encontrado.')
+    if (!req.user?.admin && !req.user?.editor) {
+      const catalog = await getCatalog(db)
+      const items = [...catalog.workouts, ...catalog.programs].filter(
+        (i) => i.published && i.materials?.some((m) => m.href === req.path),
+      )
+      if (!items.length) fail(404, 'Material no encontrado.')
+      if (items.every((i) => i.premium)) premium(req.user)
+    }
+    const file = await db.read('images', req.params.key)
+    if (!file?.material) fail(404, 'Material no encontrado.')
+    res
+      .set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'self'")
+      .set('X-Frame-Options', 'SAMEORIGIN')
+      .set('Content-Disposition', 'inline')
+      .type(file.material === 'PDF' ? 'application/pdf' : 'image/webp')
+      .send(Buffer.from(file.data, 'base64'))
+  })
   app.post('/api/admin/video', editor, async (req, res) => {
     const result = await stream('direct_upload', {
       maxDurationSeconds: 7200,
@@ -121,7 +172,7 @@ export function media(app, db) {
       if (!visible) fail(404, 'Imagen no encontrada.')
     }
     const img = await db.read('images', req.params.key)
-    if (!img) fail(404, 'Imagen no encontrada.')
+    if (!img || img.material) fail(404, 'Imagen no encontrada.')
     res.set('Cache-Control', 'private,no-store').type('webp').send(Buffer.from(img.data, 'base64'))
   })
 }
