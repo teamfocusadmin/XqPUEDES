@@ -41,6 +41,21 @@ if (
 export const token = () => randomBytes(32).toString('hex')
 export const hash = (v) => createHash('sha256').update(v).digest('hex')
 export const email = z.string().trim().toLowerCase().email().max(180)
+// A separate, operator-provisioned account for the hosted preview.
+export const teamEmail =
+  preview && env.PREVIEW_TEAM_EMAIL ? email.parse(env.PREVIEW_TEAM_EMAIL) : null
+if (
+  teamEmail &&
+  ([env.PREVIEW_ADMIN_EMAIL, env.PREVIEW_MEMBER_EMAIL].includes(teamEmail) ||
+    !/^[a-f0-9]{64}:[a-f0-9]{128}$/.test(env.PREVIEW_TEAM_PASSWORD_HASH || '') ||
+    !/^[A-Z2-7]{32}$/.test(env.PREVIEW_TEAM_TOTP_SECRET || '') ||
+    env.PREVIEW_TEAM_TOTP_SECRET === env.PREVIEW_TOTP_SECRET)
+)
+  throw Error('Revisa las credenciales independientes del equipo.')
+
+export function isTeamAccount(u) {
+  return !!(teamEmail && u?.teamPreview && u.email === teamEmail && u.admin && u.demo)
+}
 export const pass = z.string().min(10).max(128)
 export const name = z.string().trim().min(2).max(65)
 export const id = z.string().regex(/^[a-zA-Z0-9-]{1,72}$/)
